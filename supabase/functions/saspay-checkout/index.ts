@@ -87,12 +87,16 @@ serve(async (req) => {
     });
 
     const sasData = await sasRes.json().catch(() => ({}));
-    if (!sasRes.ok || !sasData?.checkout_url) {
+    const payload = sasData?.data || sasData;
+    const checkoutUrl = payload?.checkout_url || sasData?.checkout_url;
+    const sessionId = payload?.id || sasData?.id;
+
+    if (!sasRes.ok || !checkoutUrl) {
       return new Response(
         JSON.stringify({
           success: false,
           code: sasRes.status,
-          error: sasData?.detail || sasData?.message || sasData?.error || "Impossible de créer la session SasPay.",
+          error: sasData?.detail || sasData?.message || sasData?.error || payload?.message || JSON.stringify(sasData) || "Impossible de créer la session SasPay.",
         }),
         { status: sasRes.status || 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -101,8 +105,8 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: true,
-        sessionId: sasData.id,
-        checkoutUrl: sasData.checkout_url,
+        sessionId,
+        checkoutUrl,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

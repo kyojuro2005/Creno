@@ -45,7 +45,8 @@ serve(async (req) => {
     const statusRes = await fetch(`${baseUrl}/checkout-sessions/${encodeURIComponent(sessionId)}/status/`, {
       headers: { "Authorization": `Bearer ${apiKey}` },
     });
-    const statusData = await statusRes.json().catch(() => ({}));
+    const statusDataRaw = await statusRes.json().catch(() => ({}));
+    const statusData = statusDataRaw?.data || statusDataRaw;
 
     if (!statusRes.ok) {
       return new Response(
@@ -54,7 +55,7 @@ serve(async (req) => {
       );
     }
 
-    const txId = statusData?.transaction_id;
+    const txId = statusData?.transaction_id || statusData?.transaction;
     if (!txId) {
       return new Response(
         JSON.stringify({ success: true, verified: false, status: statusData?.status || "PENDING" }),
@@ -66,7 +67,8 @@ serve(async (req) => {
     const verifyRes = await fetch(`${baseUrl}/payments/${encodeURIComponent(txId)}/verify/`, {
       headers: { "Authorization": `Bearer ${apiKey}` },
     });
-    const verifyData = await verifyRes.json().catch(() => ({}));
+    const verifyDataRaw = await verifyRes.json().catch(() => ({}));
+    const verifyData = verifyDataRaw?.data || verifyDataRaw;
 
     if (verifyRes.ok && verifyData?.status === "SUCCESS") {
       const days = PLAN_DAYS[planCode];

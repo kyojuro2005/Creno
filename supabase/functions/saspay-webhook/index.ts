@@ -73,7 +73,8 @@ serve(async (req) => {
       const verifyRes = await fetch(`${baseUrl}/payments/${encodeURIComponent(txId)}/verify/`, {
         headers: { "Authorization": `Bearer ${apiKey}` },
       });
-      const verifyData = await verifyRes.json().catch(() => ({}));
+      const verifyDataRaw = await verifyRes.json().catch(() => ({}));
+      const verifyData = verifyDataRaw?.data || verifyDataRaw;
 
       if (verifyRes.ok && verifyData?.status === "SUCCESS") {
         const meta = eventBody.data?.metadata || verifyData?.metadata || {};
