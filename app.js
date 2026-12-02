@@ -141,66 +141,74 @@ const STORAGE_KEYS = {
     notifications: 'creno_saas_notifications_v2',
     collaborators: 'creno_saas_collaborators_v2'
 };
+function resetProSessionState() {
+    state.appointments = [];
+    state.notifications = [];
+    state.collaborators = [];
+    state.bookingConfig = { ...DEFAULT_BOOKING_CONFIG };
+    try {
+        localStorage.removeItem(STORAGE_KEYS.bookingConfig);
+        localStorage.removeItem(STORAGE_KEYS.appointments);
+        localStorage.removeItem(STORAGE_KEYS.notifications);
+        localStorage.removeItem(STORAGE_KEYS.collaborators);
+    }
+    catch { }
+}
 function loadStorage() {
     try {
         const storedUser = localStorage.getItem(STORAGE_KEYS.userSession);
         if (storedUser)
             state.currentUser = JSON.parse(storedUser);
+        if (!state.currentUser) {
+            resetProSessionState();
+            return;
+        }
+        const uid = state.currentUser.id;
         const activeEl = document.activeElement;
         const isEditingSettings = activeEl && activeEl.closest('#formBookingConfig') !== null;
         if (!isEditingSettings) {
-            const storedConfig = localStorage.getItem(STORAGE_KEYS.bookingConfig);
-            state.bookingConfig = storedConfig ? JSON.parse(storedConfig) : { ...DEFAULT_BOOKING_CONFIG };
-            // Si un administrateur est actif, charger sa configuration spécifique
-            if (state.currentUser) {
-                const userCfgRaw = localStorage.getItem(`creno_booking_config_${state.currentUser.id}`);
-                if (userCfgRaw) {
-                    try {
-                        state.bookingConfig = JSON.parse(userCfgRaw);
-                    }
-                    catch { }
+            const userCfgRaw = localStorage.getItem(`creno_booking_config_${uid}`);
+            if (userCfgRaw) {
+                try {
+                    state.bookingConfig = JSON.parse(userCfgRaw);
                 }
+                catch {
+                    state.bookingConfig = { ...DEFAULT_BOOKING_CONFIG };
+                }
+            }
+            else {
+                state.bookingConfig = { ...DEFAULT_BOOKING_CONFIG };
             }
         }
-        const storedAppointments = localStorage.getItem(STORAGE_KEYS.appointments);
-        let apts = storedAppointments ? JSON.parse(storedAppointments) : [];
-        // Si un administrateur est actif, fusionner les rendez-vous de sa boîte dédiée
-        if (state.currentUser) {
-            const dedicatedKey = `creno_appointments_${state.currentUser.id}`;
-            const rawDedicated = localStorage.getItem(dedicatedKey);
-            if (rawDedicated) {
-                try {
-                    const dedicatedList = JSON.parse(rawDedicated);
-                    for (const d of dedicatedList) {
-                        if (!apts.some(a => a.id === d.id)) {
-                            apts.unshift(d);
-                        }
-                    }
-                }
-                catch { }
+        let apts = [];
+        const dedicatedKey = `creno_appointments_${uid}`;
+        const rawDedicated = localStorage.getItem(dedicatedKey);
+        if (rawDedicated) {
+            try {
+                const dedicatedList = JSON.parse(rawDedicated);
+                apts = dedicatedList.filter(a => a.userId === uid);
             }
-            // Isolation absolue : ne conserver que les rendez-vous rattachés à cet administrateur
-            apts = apts.filter(a => !a.userId || a.userId === state.currentUser.id);
+            catch {
+                apts = [];
+            }
         }
         state.appointments = apts;
-        const storedNotifications = localStorage.getItem(STORAGE_KEYS.notifications);
-        state.notifications = storedNotifications ? JSON.parse(storedNotifications) : [];
-        // Fusionner notifications dédiées de l'administrateur
-        if (state.currentUser) {
-            const dedicatedNotifsKey = `creno_notifications_${state.currentUser.id}`;
-            const rawDedicatedNotifs = localStorage.getItem(dedicatedNotifsKey);
-            if (rawDedicatedNotifs) {
-                try {
-                    const notifList = JSON.parse(rawDedicatedNotifs);
-                    for (const n of notifList) {
-                        if (!state.notifications.some(existing => existing.id === n.id)) {
-                            state.notifications.unshift(n);
-                        }
-                    }
-                }
-                catch { }
+        let notifs = [];
+        const dedicatedNotifsKey = `creno_notifications_${uid}`;
+        const rawDedicatedNotifs = localStorage.getItem(dedicatedNotifsKey);
+        if (rawDedicatedNotifs) {
+            try {
+                notifs = JSON.parse(rawDedicatedNotifs);
+            }
+            catch {
+                notifs = [];
             }
         }
+        state.notifications = notifs;
+        // Nettoyer d'eventuelles anciennes cles globales partagees pour garantir une isolation stricte
+        localStorage.removeItem(STORAGE_KEYS.bookingConfig);
+        localStorage.removeItem(STORAGE_KEYS.appointments);
+        localStorage.removeItem(STORAGE_KEYS.notifications);
     }
     catch (e) {
         console.warn('Erreur lecture localStorage', e);
@@ -209,18 +217,16 @@ function loadStorage() {
 function saveStorage() {
     try {
         if (state.currentUser) {
+            const uid = state.currentUser.id;
+            const isolatedApts = state.appointments.filter(a => !a.userId || a.userId === uid).map(a => ({ ...a, userId: uid }));
             localStorage.setItem(STORAGE_KEYS.userSession, JSON.stringify(state.currentUser));
-            // Sauvegarder également dans les clés dédiées isolées de cet administrateur
-            localStorage.setItem(`creno_appointments_${state.currentUser.id}`, JSON.stringify(state.appointments));
-            localStorage.setItem(`creno_booking_config_${state.currentUser.id}`, JSON.stringify(state.bookingConfig));
-            localStorage.setItem(`creno_notifications_${state.currentUser.id}`, JSON.stringify(state.notifications));
+            localStorage.setItem(`creno_appointments_${uid}`, JSON.stringify(isolatedApts));
+            localStorage.setItem(`creno_booking_config_${uid}`, JSON.stringify(state.bookingConfig));
+            localStorage.setItem(`creno_notifications_${uid}`, JSON.stringify(state.notifications));
         }
         else {
             localStorage.removeItem(STORAGE_KEYS.userSession);
         }
-        localStorage.setItem(STORAGE_KEYS.bookingConfig, JSON.stringify(state.bookingConfig));
-        localStorage.setItem(STORAGE_KEYS.appointments, JSON.stringify(state.appointments));
-        localStorage.setItem(STORAGE_KEYS.notifications, JSON.stringify(state.notifications));
     }
     catch (e) {
         console.error('Erreur écriture localStorage', e);
@@ -402,21 +408,21 @@ async function loadSupabaseData() {
         catch (collabErr) {
             console.warn('Erreur chargement collaborateurs Supabase:', collabErr);
         }
-        // Fusionner les rendez-vous reçus localement pour cet administrateur
+        // Fusionner uniquement les rendez-vous locaux strictement rattachés à cet administrateur
         const adminKey = `creno_appointments_${state.currentUser.id}`;
         const rawLocal = localStorage.getItem(adminKey);
         if (rawLocal) {
             try {
                 const localList = JSON.parse(rawLocal);
                 for (const loc of localList) {
-                    if (!loadedApts.some(a => a.id === loc.id)) {
+                    if (loc.userId === state.currentUser.id && !loadedApts.some(a => a.id === loc.id)) {
                         loadedApts.unshift(loc);
                     }
                 }
             }
             catch { }
         }
-        state.appointments = loadedApts;
+        state.appointments = loadedApts.filter(a => a.userId === state.currentUser.id);
         // 4. Notifications
         const { data: notifList } = await supabaseClient
             .from('notifications')
@@ -2752,6 +2758,8 @@ function closeAppointmentModal() {
     if (modal)
         modal.style.display = 'none';
 }
+const CLIENT_SAVED_BUSINESSES_KEY = 'creno_client_saved_businesses_v1';
+let clientPortalEventsBound = false;
 const clientState = {
     businessId: '',
     bookingConfig: { ...DEFAULT_BOOKING_CONFIG },
@@ -2762,6 +2770,7 @@ const clientState = {
     },
     appointments: [],
     notifications: [],
+    savedBusinesses: [],
     currentView: 'booking',
     currentTab: 'upcoming',
     busySlots: [],
@@ -2838,6 +2847,16 @@ function loadClientStorage() {
         if (savedTheme) {
             clientState.profile.theme = savedTheme;
         }
+        const savedBizRaw = localStorage.getItem(CLIENT_SAVED_BUSINESSES_KEY);
+        if (savedBizRaw) {
+            try {
+                const parsed = JSON.parse(savedBizRaw);
+                clientState.savedBusinesses = Array.isArray(parsed) ? parsed : [];
+            }
+            catch {
+                clientState.savedBusinesses = [];
+            }
+        }
     }
     catch (e) {
         console.warn('Erreur chargement storage client', e);
@@ -2849,6 +2868,7 @@ function saveClientStorage() {
         localStorage.setItem(getClientAptsStorageKey(), JSON.stringify(clientState.appointments));
         localStorage.setItem(getClientNotifsStorageKey(), JSON.stringify(clientState.notifications));
         localStorage.setItem('creno_client_theme', clientState.profile.theme);
+        localStorage.setItem(CLIENT_SAVED_BUSINESSES_KEY, JSON.stringify(clientState.savedBusinesses));
         if (clientState.businessId) {
             localStorage.setItem('creno_client_business_id', clientState.businessId);
         }
@@ -2856,6 +2876,79 @@ function saveClientStorage() {
     catch (e) {
         console.warn('Erreur sauvegarde storage client', e);
     }
+}
+function upsertSavedClientBusiness(userId, config) {
+    if (!userId)
+        return;
+    const entry = {
+        id: userId,
+        businessName: config.businessName || 'Établissement',
+        activityType: config.activityType || '',
+        phoneContact: config.phoneContact || '',
+        address: config.address || '',
+        logoUrl: config.logoUrl || '',
+        lastVisitedAt: new Date().toISOString()
+    };
+    const filtered = clientState.savedBusinesses.filter(b => b.id !== userId);
+    clientState.savedBusinesses = [entry, ...filtered];
+    saveClientStorage();
+    renderClientBusinessesDrawer();
+}
+function openClientBusinessesDrawer() {
+    renderClientBusinessesDrawer();
+    document.getElementById('clientBusinessesBackdrop')?.classList.add('open');
+    document.getElementById('clientBusinessesDrawer')?.classList.add('open');
+}
+function closeClientBusinessesDrawer() {
+    document.getElementById('clientBusinessesBackdrop')?.classList.remove('open');
+    document.getElementById('clientBusinessesDrawer')?.classList.remove('open');
+}
+function renderClientBusinessesDrawer() {
+    const container = document.getElementById('clientBusinessesList');
+    if (!container)
+        return;
+    if (clientState.savedBusinesses.length === 0) {
+        container.innerHTML = '<div class="client-drawer-empty">Aucune entreprise enregistrée pour le moment. Scannez le code QR d\'un établissement pour l\'ajouter ici automatiquement.</div>';
+        return;
+    }
+    container.innerHTML = clientState.savedBusinesses.map(biz => {
+        const isActive = biz.id === clientState.businessId;
+        const initial = (biz.businessName || 'E').trim().charAt(0).toUpperCase();
+        const avatarHtml = biz.logoUrl
+            ? `<img src="${escapeHtml(biz.logoUrl)}" alt="">`
+            : escapeHtml(initial);
+        const metaText = [biz.activityType, biz.address || biz.phoneContact].filter(Boolean).join(' • ') || 'Établissement partenaire';
+        return `
+      <button type="button" class="client-business-card ${isActive ? 'active' : ''}" data-saved-biz-id="${escapeHtml(biz.id)}">
+        <span class="client-business-avatar">${avatarHtml}</span>
+        <span class="client-business-info">
+          <span class="client-business-name">${escapeHtml(biz.businessName)}</span>
+          <span class="client-business-meta">${escapeHtml(metaText)}</span>
+        </span>
+        ${isActive ? '<span class="client-business-badge">Actif</span>' : ''}
+      </button>
+    `;
+    }).join('');
+    container.querySelectorAll('.client-business-card').forEach(card => {
+        card.addEventListener('click', async () => {
+            const targetId = card.getAttribute('data-saved-biz-id');
+            closeClientBusinessesDrawer();
+            if (!targetId)
+                return;
+            if (targetId !== clientState.businessId) {
+                const nextUrl = `${window.location.pathname}?reserver=${encodeURIComponent(targetId)}`;
+                window.history.replaceState({}, '', nextUrl);
+                clientState.busySlots = [];
+                clientState.collaborators = [];
+                clientState.selectedServiceId = '';
+                clientState.selectedServiceName = '';
+                clientState.selectedServicePrice = 0;
+                clientState.selectedCollaboratorId = '';
+                await initClientPortal(targetId);
+            }
+            switchClientView('booking');
+        });
+    });
 }
 function setClientTheme(theme) {
     clientState.profile.theme = theme;
@@ -4463,6 +4556,7 @@ async function initClientPortal(userId) {
     }
     catch (e) { }
     clientState.bookingConfig = config;
+    upsertSavedClientBusiness(userId, config);
     // Mise à jour de l'en-tête client
     const bizNameEl = document.getElementById('clientHeaderBizName');
     const bizSubEl = document.getElementById('clientHeaderBizSub');
@@ -4499,108 +4593,127 @@ async function initClientPortal(userId) {
             contactBadge.style.display = 'none';
         }
     }
-    // Événements Top Bar Client
-    initClientPushNotifications();
-    checkClient30MinReminders();
-    setInterval(checkClient30MinReminders, 30000);
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-            checkClient30MinReminders();
-        }
-    });
-    document.getElementById('btnClientCalPrev')?.addEventListener('click', () => {
-        clientMiniCalMonth--;
-        if (clientMiniCalMonth < 0) {
-            clientMiniCalMonth = 11;
-            clientMiniCalYear--;
-        }
-        renderClientMiniCalendar();
-    });
-    document.getElementById('btnClientCalNext')?.addEventListener('click', () => {
-        clientMiniCalMonth++;
-        if (clientMiniCalMonth > 11) {
-            clientMiniCalMonth = 0;
-            clientMiniCalYear++;
-        }
-        renderClientMiniCalendar();
-    });
-    document.getElementById('btnClientTopNotif')?.addEventListener('click', () => {
-        switchClientView('notifications');
-    });
-    document.getElementById('btnClientTopNewRdv')?.addEventListener('click', () => {
-        switchClientView('booking');
-    });
-    // Événements Navigation Basse Client
-    document.querySelectorAll('.client-nav-item').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const view = btn.getAttribute('data-client-view');
-            if (view)
-                switchClientView(view);
+    // Événements Top Bar & Navigation Client (liés une seule fois)
+    if (!clientPortalEventsBound) {
+        clientPortalEventsBound = true;
+        initClientPushNotifications();
+        checkClient30MinReminders();
+        setInterval(checkClient30MinReminders, 30000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                checkClient30MinReminders();
+            }
         });
-    });
-    // Boutons d'action "Prendre un rendez-vous" / "Nouveau rendez-vous"
-    document.getElementById('btnClientNewRdvAction')?.addEventListener('click', () => {
-        switchClientView('booking');
-    });
-    document.getElementById('btnClientBookFirst')?.addEventListener('click', () => {
-        switchClientView('booking');
-    });
-    document.getElementById('btnCancelBookingView')?.addEventListener('click', () => {
-        switchClientView('appointments');
-    });
-    // Date picker change & input sur la vue booking
-    const viewDateInput = document.getElementById('clientViewDateInput');
-    if (viewDateInput) {
-        const handleDateUpdate = () => {
-            updateClientViewAvailableSlots(viewDateInput.value, clientState.bookingConfig, clientState.busySlots);
-        };
-        viewDateInput.addEventListener('change', handleDateUpdate);
-        viewDateInput.addEventListener('input', handleDateUpdate);
-    }
-    // Soumission Formulaire Réservation Client
-    const formBookingView = document.getElementById('formClientBookingView');
-    if (formBookingView) {
-        formBookingView.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await submitClientViewBooking();
+        document.getElementById('btnClientCalPrev')?.addEventListener('click', () => {
+            clientMiniCalMonth--;
+            if (clientMiniCalMonth < 0) {
+                clientMiniCalMonth = 11;
+                clientMiniCalYear--;
+            }
+            renderClientMiniCalendar();
         });
-    }
-    // Bouton Effacer Notifications
-    document.getElementById('btnClientClearNotifs')?.addEventListener('click', () => {
-        clientState.notifications = [];
-        saveClientStorage();
-        updateClientNotifBadge();
-        renderClientNotifications();
-    });
-    // Formulaire Paramètres Coordonnées
-    const formSettings = document.getElementById('formClientSettings');
-    if (formSettings) {
-        formSettings.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const nameInput = document.getElementById('clientSettingsName');
-            const phoneInput = document.getElementById('clientSettingsPhone');
-            if (nameInput)
-                clientState.profile.fullName = nameInput.value.trim();
-            if (phoneInput)
-                clientState.profile.phone = phoneInput.value.trim();
+        document.getElementById('btnClientCalNext')?.addEventListener('click', () => {
+            clientMiniCalMonth++;
+            if (clientMiniCalMonth > 11) {
+                clientMiniCalMonth = 0;
+                clientMiniCalYear++;
+            }
+            renderClientMiniCalendar();
+        });
+        document.getElementById('btnClientTopNotif')?.addEventListener('click', () => {
+            switchClientView('notifications');
+        });
+        document.getElementById('btnClientTopNewRdv')?.addEventListener('click', () => {
+            switchClientView('booking');
+        });
+        // Tiroir Entreprises (gauche -> droite)
+        document.getElementById('btnClientNavBusinesses')?.addEventListener('click', () => {
+            openClientBusinessesDrawer();
+        });
+        document.getElementById('btnCloseClientBusinessesDrawer')?.addEventListener('click', () => {
+            closeClientBusinessesDrawer();
+        });
+        document.getElementById('clientBusinessesBackdrop')?.addEventListener('click', () => {
+            closeClientBusinessesDrawer();
+        });
+        // Événements Navigation Basse Client
+        document.querySelectorAll('.client-nav-item[data-client-view]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const view = btn.getAttribute('data-client-view');
+                if (view)
+                    switchClientView(view);
+            });
+        });
+        // Boutons d'action "Prendre un rendez-vous" / "Nouveau rendez-vous"
+        document.getElementById('btnClientNewRdvAction')?.addEventListener('click', () => {
+            switchClientView('booking');
+        });
+        document.getElementById('btnClientBookFirst')?.addEventListener('click', () => {
+            switchClientView('booking');
+        });
+        document.getElementById('btnCancelBookingView')?.addEventListener('click', () => {
+            switchClientView('appointments');
+        });
+        // Date picker change & input sur la vue booking
+        const viewDateInput = document.getElementById('clientViewDateInput');
+        if (viewDateInput) {
+            const handleDateUpdate = () => {
+                updateClientViewAvailableSlots(viewDateInput.value, clientState.bookingConfig, clientState.busySlots);
+            };
+            viewDateInput.addEventListener('change', handleDateUpdate);
+            viewDateInput.addEventListener('input', handleDateUpdate);
+        }
+        // Soumission Formulaire Réservation Client
+        const formBookingView = document.getElementById('formClientBookingView');
+        if (formBookingView) {
+            formBookingView.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                await submitClientViewBooking();
+            });
+        }
+        // Bouton Effacer Notifications
+        document.getElementById('btnClientClearNotifs')?.addEventListener('click', () => {
+            clientState.notifications = [];
             saveClientStorage();
-            showToast('Coordonnées enregistrées.');
+            updateClientNotifBadge();
+            renderClientNotifications();
+        });
+        // Formulaire Paramètres Coordonnées
+        const formSettings = document.getElementById('formClientSettings');
+        if (formSettings) {
+            formSettings.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const nameInput = document.getElementById('clientSettingsName');
+                const phoneInput = document.getElementById('clientSettingsPhone');
+                if (nameInput)
+                    clientState.profile.fullName = nameInput.value.trim();
+                if (phoneInput)
+                    clientState.profile.phone = phoneInput.value.trim();
+                saveClientStorage();
+                showToast('Coordonnées enregistrées.');
+            });
+        }
+        // Boutons Thème Clair / Sombre
+        document.getElementById('btnThemeLight')?.addEventListener('click', () => {
+            setClientTheme('light');
+        });
+        document.getElementById('btnThemeDark')?.addEventListener('click', () => {
+            setClientTheme('dark');
+        });
+        // Lien retour vers Espace Professionnel
+        document.getElementById('linkSwitchToPro')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            localStorage.removeItem('creno_client_business_id');
+            const cleanUrl = window.location.origin + window.location.pathname + '?pro=true';
+            window.location.href = cleanUrl;
+        });
+        setInterval(() => {
+            syncClientAppointmentStatuses();
+        }, 6000);
+        window.addEventListener('storage', () => {
+            syncClientAppointmentStatuses();
         });
     }
-    // Boutons Thème Clair / Sombre
-    document.getElementById('btnThemeLight')?.addEventListener('click', () => {
-        setClientTheme('light');
-    });
-    document.getElementById('btnThemeDark')?.addEventListener('click', () => {
-        setClientTheme('dark');
-    });
-    // Lien retour vers Espace Professionnel
-    document.getElementById('linkSwitchToPro')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        localStorage.removeItem('creno_client_business_id');
-        const cleanUrl = window.location.origin + window.location.pathname + '?pro=true';
-        window.location.href = cleanUrl;
-    });
     // Règle explicite utilisateur :
     // "quand le client clique sur le lien, il doit d'abord commencer à remplir son rendez-vous, après avoir confirmé son rendez-vous, on lui propose d'installer l'application pour avoir la réponse de validation de son rendez-vous."
     const params = new URLSearchParams(window.location.search);
@@ -4612,14 +4725,8 @@ async function initClientPortal(userId) {
         switchClientView('appointments');
     }
     updateClientNotifBadge();
-    // Synchronisation périodique des statuts de rendez-vous
+    // Synchronisation des statuts de rendez-vous pour l'entreprise active
     await syncClientAppointmentStatuses();
-    setInterval(() => {
-        syncClientAppointmentStatuses();
-    }, 6000);
-    window.addEventListener('storage', () => {
-        syncClientAppointmentStatuses();
-    });
 }
 async function checkClientBookingMode() {
     const params = new URLSearchParams(window.location.search);
@@ -4715,6 +4822,7 @@ async function handleLogin(email, pass) {
             return;
         }
         if (data && data.user) {
+            resetProSessionState();
             state.currentUser = {
                 id: data.user.id,
                 email: data.user.email || email,
@@ -4723,6 +4831,7 @@ async function handleLogin(email, pass) {
                 role: 'Administrateur'
             };
             saveStorage();
+            loadStorage();
             updateAuthUI();
             await logUserActivity('connexion', 'auth', data.user.id, { email });
             await loadSupabaseData();
@@ -5173,6 +5282,7 @@ async function finalizeVerifiedSignup(fullName, businessName, email, phone, acti
         }
         const now = new Date();
         const trialEndsAt = new Date(now.getTime() + 14 * 24 * 3600 * 1000).toISOString();
+        resetProSessionState();
         state.currentUser = {
             id: userId,
             email: email,
@@ -5247,6 +5357,7 @@ async function handleLogout() {
             }
         }
         state.currentUser = null;
+        resetProSessionState();
         localStorage.removeItem(STORAGE_KEYS.userSession);
         updateAuthUI();
         showToast('Session fermée.');

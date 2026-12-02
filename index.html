@@ -1482,6 +1482,21 @@
   <!-- APPLICATION MOBILE CLIENT (SANS COMPTE / PWA CLIENT)               -->
   <!-- ================================================================= -->
   <div id="clientAppContainer" class="client-app-shell" style="display: none;">
+
+    <!-- Tiroir latéral gauche : Mes Entreprises scannées -->
+    <div id="clientBusinessesBackdrop" class="client-drawer-backdrop" aria-hidden="true"></div>
+    <aside id="clientBusinessesDrawer" class="client-businesses-drawer" aria-label="Entreprises enregistrées">
+      <div class="client-drawer-header">
+        <div>
+          <h2 class="client-drawer-title">Entreprises</h2>
+          <p class="client-drawer-sub">Établissements enregistrés sur votre appareil</p>
+        </div>
+        <button type="button" class="client-drawer-close" id="btnCloseClientBusinessesDrawer" aria-label="Fermer">&times;</button>
+      </div>
+      <div class="client-drawer-body" id="clientBusinessesList">
+        <!-- Liste dynamique des établissements scannés -->
+      </div>
+    </aside>
     
     <!-- En-tête Supérieur Client (Mobile First) -->
     <header class="client-top-bar">
@@ -1835,9 +1850,23 @@
 
     </main>
 
-    <!-- Barre de Navigation Inférieure Client (3 Onglets Fixes) -->
+    <!-- Barre de Navigation Inférieure Client (4 Onglets Fixes) -->
     <nav class="client-bottom-nav" aria-label="Navigation client">
       
+      <!-- 0. Entreprises (ouvre le tiroir latéral gauche) -->
+      <button type="button" class="client-nav-item" id="btnClientNavBusinesses" aria-label="Mes entreprises">
+        <svg class="client-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 21h18"></path>
+          <path d="M5 21V7l8-4v18"></path>
+          <path d="M19 21V11l-6-4"></path>
+          <path d="M9 9v.01"></path>
+          <path d="M9 12v.01"></path>
+          <path d="M9 15v.01"></path>
+          <path d="M9 18v.01"></path>
+        </svg>
+        <span class="client-nav-label">Entreprises</span>
+      </button>
+
       <!-- 1. Mes rendez-vous -->
       <button type="button" class="client-nav-item active" data-client-view="appointments">
         <svg class="client-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
