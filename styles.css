@@ -3411,6 +3411,7 @@ button,
 .auth-card.signup-mode {
   max-width: 1040px;
   width: 95%;
+  overflow-x: hidden;
   transition: max-width 0.25s ease;
 }
 
@@ -3420,6 +3421,44 @@ button,
   justify-content: space-between;
   margin-bottom: 24px;
   padding: 0 8px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 580px) {
+  .signup-stepper {
+    padding: 0;
+    gap: 2px;
+  }
+  .signup-step-node {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .signup-step-node .step-num {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .signup-step-line {
+    margin: 0 4px 16px 4px;
+  }
+}
+
+.mobile-settings-pricing-card {
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 1024px) {
+  .mobile-settings-pricing-card {
+    display: flex;
+  }
 }
 
 .signup-step-node {

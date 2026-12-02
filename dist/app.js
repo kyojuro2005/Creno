@@ -854,6 +854,9 @@ function renderPricingView() {
     const isExpired = state.currentUser.subscriptionStatus === 'expire' || (!isPaid && remaining <= 0);
     if (labelEl)
         labelEl.textContent = getSubscriptionPlanLabel(state.currentUser.subscriptionPlan);
+    const mobileSettingsPlanText = document.getElementById('mobileSettingsPlanText');
+    if (mobileSettingsPlanText)
+        mobileSettingsPlanText.textContent = getSubscriptionPlanLabel(state.currentUser.subscriptionPlan);
     if (badgeEl && descEl) {
         if (isSuspended) {
             badgeEl.className = 'subscription-account-badge expired';
@@ -5374,6 +5377,7 @@ function bindEvents() {
         });
     });
     document.getElementById('btnConfirmSubscriptionPlan')?.addEventListener('click', handleConfirmSubscriptionPlan);
+    document.getElementById('btnMobileSettingsOpenPricing')?.addEventListener('click', () => switchView('pricing'));
     // Page Tarifs PME & Devise SasPay
     document.getElementById('pricingCurrencySelect')?.addEventListener('change', (e) => {
         updatePricingDisplayCurrency(e.target.value);
