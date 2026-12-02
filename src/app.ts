@@ -1094,16 +1094,22 @@ async function initiateSasPayCheckout(chosenPlan: string, currency: string = 'XO
   }
 
   try {
-    const res = await fetch('/api/saspay/checkout', {
+    const sbCfg = getSupabaseConfig();
+    const res = await fetch(`${sbCfg.url}/functions/v1/saspay-checkout`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': sbCfg.anonKey,
+        'Authorization': `Bearer ${sbCfg.anonKey}`
+      },
       body: JSON.stringify({
         userId: state.currentUser.id,
         email: state.currentUser.email,
         fullName: state.currentUser.fullName || state.currentUser.businessName || state.currentUser.email,
         phone: state.currentUser.phone || state.bookingConfig.phoneContact || '',
         planCode: chosenPlan,
-        currency
+        currency,
+        returnOrigin: window.location.origin
       })
     });
 
@@ -1143,7 +1149,13 @@ async function checkSasPayReturn(): Promise<void> {
   if (!pending?.sessionId) return;
 
   try {
-    const res = await fetch(`/api/saspay/verify-session?session_id=${encodeURIComponent(pending.sessionId)}&user_id=${encodeURIComponent(state.currentUser.id)}&plan=${encodeURIComponent(pending.planCode)}`);
+    const sbCfg = getSupabaseConfig();
+    const res = await fetch(`${sbCfg.url}/functions/v1/saspay-verify?session_id=${encodeURIComponent(pending.sessionId)}&user_id=${encodeURIComponent(state.currentUser.id)}&plan=${encodeURIComponent(pending.planCode)}`, {
+      headers: {
+        'apikey': sbCfg.anonKey,
+        'Authorization': `Bearer ${sbCfg.anonKey}`
+      }
+    });
     const data = await res.json();
 
     if (data?.verified && data.status === 'SUCCESS') {
