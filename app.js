@@ -274,6 +274,7 @@ async function loadSupabaseData() {
             state.currentUser.activityType = profile.activity_type || state.currentUser.activityType;
             state.currentUser.accountStatus = profile.status || 'actif';
             state.currentUser.subscriptionPlan = profile.subscription_plan || 'trial_14d';
+            state.currentUser.preferredCurrency = profile.preferred_currency || state.currentUser.preferredCurrency || 'XOF';
             state.currentUser.subscriptionStartedAt = profile.subscription_started_at || profile.created_at;
             state.currentUser.subscriptionEndsAt = profile.subscription_ends_at || undefined;
             state.currentUser.createdAt = profile.created_at || state.currentUser.createdAt;
@@ -828,6 +829,10 @@ function renderSubscriptionBanner() {
 }
 function openSubscriptionModal() {
     const modal = document.getElementById('modalSubscriptionPlans');
+    const modalSel = document.getElementById('modalSubCurrencySelect');
+    if (modalSel && state.currentUser?.preferredCurrency) {
+        modalSel.value = state.currentUser.preferredCurrency;
+    }
     if (modal)
         modal.style.display = 'flex';
 }
@@ -837,6 +842,12 @@ function renderPricingView() {
     const labelEl = document.getElementById('pricingCurrentPlanLabel');
     const descEl = document.getElementById('pricingCurrentPlanDesc');
     const badgeEl = document.getElementById('pricingCurrentBadge');
+    const currencySel = document.getElementById('pricingCurrencySelect');
+    const prefCurr = state.currentUser.preferredCurrency || 'XOF';
+    if (currencySel && currencySel.value !== prefCurr) {
+        currencySel.value = prefCurr;
+    }
+    updatePricingDisplayCurrency(currencySel ? currencySel.value : prefCurr);
     const isPaid = state.currentUser.subscriptionStatus === 'actif' || state.currentUser.subscriptionStatus === 'active';
     const isSuspended = state.currentUser.subscriptionStatus === 'suspendu' || state.currentUser.accountStatus === 'suspendu';
     const remaining = getTrialRemainingDays();
@@ -866,15 +877,55 @@ function renderPricingView() {
         }
     }
 }
+const XOF_PER_UNIT = {
+    XOF: 1,
+    XAF: 1,
+    EUR: 655.957,
+    USD: 600,
+    GBP: 765,
+    CAD: 435,
+    GHS: 40,
+    NGN: 0.39,
+    GNF: 0.071
+};
+const CURRENCY_LABELS = {
+    XOF: { symbol: 'FCFA', after: true },
+    XAF: { symbol: 'FCFA', after: true },
+    EUR: { symbol: '€', after: true },
+    USD: { symbol: '$', after: false },
+    GBP: { symbol: '£', after: false },
+    CAD: { symbol: 'CA$', after: false },
+    GHS: { symbol: 'GHS', after: true },
+    NGN: { symbol: '₦', after: false },
+    GNF: { symbol: 'GNF', after: true }
+};
+function formatCeilingPriceForCurrency(xofAmount, currency) {
+    const rate = XOF_PER_UNIT[currency] || 1;
+    const val = Math.ceil(xofAmount / rate);
+    const meta = CURRENCY_LABELS[currency] || CURRENCY_LABELS.XOF;
+    const numStr = val.toLocaleString('fr-FR');
+    return meta.after ? `${numStr} ${meta.symbol}` : `${meta.symbol}${numStr}`;
+}
 function updatePricingDisplayCurrency(currency) {
-    const map = {
-        XOF: { mensuel_10k: '10 000 FCFA', trimestriel_25k: '25 000 FCFA', annuel_80k: '80 000 FCFA' },
-        EUR: { mensuel_10k: '15,50 €', trimestriel_25k: '38,50 €', annuel_80k: '122,00 €' },
-        USD: { mensuel_10k: '$16.50', trimestriel_25k: '$41.50', annuel_80k: '$132.00' }
+    const chosen = {
+        mensuel_10k: formatCeilingPriceForCurrency(10000, currency),
+        trimestriel_25k: formatCeilingPriceForCurrency(25000, currency),
+        annuel_80k: formatCeilingPriceForCurrency(80000, currency)
     };
-    const chosen = map[currency] || map.XOF;
     document.querySelectorAll('[data-plan-price]').forEach(el => {
         const code = el.getAttribute('data-plan-price') || '';
+        if (chosen[code])
+            el.textContent = chosen[code];
+    });
+}
+function updateSignupPricingCurrency(currency) {
+    const chosen = {
+        mensuel_10k: formatCeilingPriceForCurrency(10000, currency),
+        trimestriel_25k: formatCeilingPriceForCurrency(25000, currency),
+        annuel_80k: formatCeilingPriceForCurrency(80000, currency)
+    };
+    document.querySelectorAll('[data-signup-price]').forEach(el => {
+        const code = el.getAttribute('data-signup-price') || '';
         if (chosen[code])
             el.textContent = chosen[code];
     });
@@ -4808,11 +4859,15 @@ async function handleSignup(fullName, businessName, email, pass, phone = '', act
             btn.disabled = false;
     }
 }
+let signupVerifiedUserId = null;
+let signupVerifiedEmail = '';
+let signupGoToStepFn = null;
 function initSignupStepper() {
     const form = document.getElementById('formSignup');
     if (!form)
         return;
     const pane1 = document.getElementById('signupPane1');
+    const paneVerify = document.getElementById('signupEmailVerifyPane');
     const pane2 = document.getElementById('signupPane2');
     const pane3 = document.getElementById('signupPane3');
     const node1 = document.getElementById('stepNode1');
@@ -4820,37 +4875,94 @@ function initSignupStepper() {
     const node3 = document.getElementById('stepNode3');
     const line1 = document.getElementById('stepLine1');
     const line2 = document.getElementById('stepLine2');
+    let pendingVerifyEmail = '';
+    let pendingVerifyPassword = '';
+    let verifyPollTimer = null;
+    const stopVerifyPolling = () => {
+        if (verifyPollTimer) {
+            clearInterval(verifyPollTimer);
+            verifyPollTimer = null;
+        }
+    };
     const goToStep = (step) => {
         setAuthAlert(null);
+        stopVerifyPolling();
         if (pane1)
             pane1.style.display = step === 1 ? 'block' : 'none';
+        if (paneVerify)
+            paneVerify.style.display = step === 15 ? 'block' : 'none';
         if (pane2)
             pane2.style.display = step === 2 ? 'block' : 'none';
         if (pane3)
             pane3.style.display = step === 3 ? 'block' : 'none';
+        const visualStep = step === 15 ? 1 : step;
         if (node1) {
-            node1.className = `signup-step-node ${step === 1 ? 'active' : step > 1 ? 'completed' : ''}`;
+            node1.className = `signup-step-node ${visualStep === 1 ? 'active' : visualStep > 1 ? 'completed' : ''}`;
         }
         if (node2) {
-            node2.className = `signup-step-node ${step === 2 ? 'active' : step > 2 ? 'completed' : ''}`;
+            node2.className = `signup-step-node ${visualStep === 2 ? 'active' : visualStep > 2 ? 'completed' : ''}`;
         }
         if (node3) {
-            node3.className = `signup-step-node ${step === 3 ? 'active' : ''}`;
+            node3.className = `signup-step-node ${visualStep === 3 ? 'active' : ''}`;
         }
         if (line1) {
-            line1.className = `signup-step-line ${step > 1 ? 'completed' : ''}`;
+            line1.className = `signup-step-line ${visualStep > 1 ? 'completed' : ''}`;
         }
         if (line2) {
-            line2.className = `signup-step-line ${step > 2 ? 'completed' : ''}`;
+            line2.className = `signup-step-line ${visualStep > 2 ? 'completed' : ''}`;
         }
     };
-    // Étape 1 -> Étape 2
-    document.getElementById('btnSignupNext1')?.addEventListener('click', () => {
+    signupGoToStepFn = goToStep;
+    const verifyEmailConfirmation = async (isSilentPoll = false) => {
+        const client = getSupabaseClient();
+        const statusEl = document.getElementById('verifyEmailStatusMsg');
+        if (!client)
+            return false;
+        try {
+            // 1. Vérifier si une session est déjà active (ex. lien cliqué)
+            const { data: sessData } = await client.auth.getSession();
+            if (sessData?.session?.user && sessData.session.user.email_confirmed_at) {
+                signupVerifiedUserId = sessData.session.user.id;
+                signupVerifiedEmail = sessData.session.user.email || pendingVerifyEmail;
+                stopVerifyPolling();
+                goToStep(2);
+                return true;
+            }
+            // 2. Sinon tenter la connexion avec les identifiants saisis à l'étape 1
+            if (pendingVerifyEmail && pendingVerifyPassword) {
+                const { data, error } = await client.auth.signInWithPassword({
+                    email: pendingVerifyEmail,
+                    password: pendingVerifyPassword
+                });
+                if (!error && data?.session && data?.user) {
+                    signupVerifiedUserId = data.user.id;
+                    signupVerifiedEmail = data.user.email || pendingVerifyEmail;
+                    stopVerifyPolling();
+                    goToStep(2);
+                    showToast('Adresse e-mail confirmée !');
+                    return true;
+                }
+                if (!isSilentPoll && statusEl) {
+                    statusEl.textContent = "Adresse e-mail non encore confirmée. Cliquez sur le lien reçu dans votre boîte mail puis réessayez.";
+                    statusEl.style.color = '#b91c1c';
+                }
+            }
+        }
+        catch (e) { }
+        return false;
+    };
+    // Étape 1 -> Envoi du mail de confirmation & ouverture de l'écran de vérification
+    document.getElementById('btnSignupNext1')?.addEventListener('click', async () => {
         const email = document.getElementById('signupEmail')?.value.trim();
         const pass = document.getElementById('signupPassword')?.value;
         const confirm = document.getElementById('signupPasswordConfirm')?.value;
+        const btnNext1 = document.getElementById('btnSignupNext1');
         if (!email || !email.includes('@')) {
             setAuthAlert('Veuillez renseigner une adresse email valide.', 'error');
+            return;
+        }
+        if (email.toLowerCase() === MASTER_ADMIN_EMAIL) {
+            setAuthAlert("Cette adresse est réservée à l'administration centrale.", 'error');
             return;
         }
         if (!pass || pass.length < 6) {
@@ -4861,7 +4973,93 @@ function initSignupStepper() {
             setAuthAlert('Les deux mots de passe ne correspondent pas.', 'error');
             return;
         }
-        goToStep(2);
+        const client = getSupabaseClient();
+        if (!client) {
+            setAuthAlert("Erreur de connexion au service d'authentification.", 'error');
+            return;
+        }
+        if (btnNext1) {
+            btnNext1.disabled = true;
+            btnNext1.textContent = 'Création et envoi du mail...';
+        }
+        try {
+            const { data, error } = await client.auth.signUp({
+                email,
+                password: pass,
+                options: {
+                    emailRedirectTo: window.location.origin + window.location.pathname
+                }
+            });
+            if (error) {
+                setAuthAlert(error.message || "Impossible de créer le compte avec cet e-mail.", 'error');
+                return;
+            }
+            if (data?.user && data?.session) {
+                // Déjà confirmé (si confirm email désactivé)
+                signupVerifiedUserId = data.user.id;
+                signupVerifiedEmail = data.user.email || email;
+                goToStep(2);
+                return;
+            }
+            // E-mail de confirmation envoyé : ouvrir la page dédiée
+            pendingVerifyEmail = email;
+            pendingVerifyPassword = pass;
+            signupVerifiedEmail = email;
+            const targetEl = document.getElementById('verifyEmailTargetDisplay');
+            const statusEl = document.getElementById('verifyEmailStatusMsg');
+            if (targetEl)
+                targetEl.textContent = email;
+            if (statusEl) {
+                statusEl.textContent = "En attente de confirmation de votre adresse e-mail...";
+                statusEl.style.color = '#71717a';
+            }
+            goToStep(15);
+            // Vérification automatique toutes les 4 secondes si l'utilisateur confirme dans un autre onglet
+            verifyPollTimer = setInterval(() => {
+                verifyEmailConfirmation(true);
+            }, 4000);
+        }
+        catch (e) {
+            setAuthAlert("Une erreur est survenue lors de l'envoi de l'e-mail.", 'error');
+        }
+        finally {
+            if (btnNext1) {
+                btnNext1.disabled = false;
+                btnNext1.textContent = 'Continuer : Vérifier mon adresse email';
+            }
+        }
+    });
+    document.getElementById('btnCheckEmailVerified')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnCheckEmailVerified');
+        if (btn)
+            btn.disabled = true;
+        await verifyEmailConfirmation(false);
+        if (btn)
+            btn.disabled = false;
+    });
+    document.getElementById('btnResendVerifyEmail')?.addEventListener('click', async () => {
+        const client = getSupabaseClient();
+        const statusEl = document.getElementById('verifyEmailStatusMsg');
+        if (!client || !pendingVerifyEmail)
+            return;
+        try {
+            await client.auth.resend({
+                type: 'signup',
+                email: pendingVerifyEmail,
+                options: { emailRedirectTo: window.location.origin + window.location.pathname }
+            });
+            if (statusEl) {
+                statusEl.textContent = "Un nouvel e-mail de confirmation vient d'être envoyé.";
+                statusEl.style.color = '#15803d';
+            }
+            showToast('E-mail de confirmation renvoyé.');
+        }
+        catch (e) {
+            showToast("Patientez quelques secondes avant de renvoyer l'e-mail.");
+        }
+    });
+    document.getElementById('btnBackToStep1FromVerify')?.addEventListener('click', () => {
+        goToStep(1);
     });
     // Étape 2 -> Étape 1
     document.getElementById('btnSignupBack2')?.addEventListener('click', () => {
@@ -4956,11 +5154,30 @@ function initSignupStepper() {
     document.getElementById('btnSignupBack3')?.addEventListener('click', () => {
         goToStep(2);
     });
-    // Soumission finale
+    // Choix de devise à l'étape 3 : masque les tarifs tant qu'aucune devise n'est sélectionnée
+    const signupCurrSel = document.getElementById('signupCurrencySelect');
+    const signupGridWrap = document.getElementById('signupPricingGridWrapper');
+    const btnSignupSubmit = document.getElementById('btnSignupSubmit');
+    signupCurrSel?.addEventListener('change', () => {
+        const val = signupCurrSel.value;
+        if (val) {
+            updateSignupPricingCurrency(val);
+            if (signupGridWrap)
+                signupGridWrap.style.display = 'block';
+            if (btnSignupSubmit)
+                btnSignupSubmit.disabled = false;
+        }
+        else {
+            if (signupGridWrap)
+                signupGridWrap.style.display = 'none';
+            if (btnSignupSubmit)
+                btnSignupSubmit.disabled = true;
+        }
+    });
+    // Soumission finale (utilisateur déjà vérifié par e-mail)
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const email = document.getElementById('signupEmail')?.value.trim();
-        const pass = document.getElementById('signupPassword')?.value;
+        const email = (document.getElementById('signupEmail')?.value.trim()) || signupVerifiedEmail;
         const actType = selectActivity?.value || '';
         const actCustom = document.getElementById('signupActivityCustom')?.value.trim();
         const finalActivity = actType === 'Autre' ? actCustom : actType;
@@ -4968,10 +5185,96 @@ function initSignupStepper() {
         const fullName = document.getElementById('signupFullName')?.value.trim();
         const phone = document.getElementById('signupPhone')?.value.trim();
         const description = document.getElementById('signupDescription')?.value.trim() || '';
+        const chosenCurrency = signupCurrSel?.value || '';
+        if (!chosenCurrency) {
+            setAuthAlert("Veuillez d'abord choisir votre devise.", 'error');
+            return;
+        }
         const checkedPlan = document.querySelector('input[name="signupPlan"]:checked');
         const plan = checkedPlan ? checkedPlan.value : 'trial_14d';
-        await handleSignup(fullName, bizName, email, pass, phone, finalActivity, signupLogoBase64, description, plan);
+        await finalizeVerifiedSignup(fullName, bizName, email, phone, finalActivity, signupLogoBase64, description, plan, chosenCurrency);
     });
+}
+async function finalizeVerifiedSignup(fullName, businessName, email, phone, activityType, logoUrl, description, subscriptionPlan, preferredCurrency) {
+    const client = getSupabaseClient();
+    const btn = document.getElementById('btnSignupSubmit');
+    if (btn)
+        btn.disabled = true;
+    try {
+        let userId = signupVerifiedUserId;
+        if (!userId && client) {
+            const { data: sess } = await client.auth.getSession();
+            userId = sess?.session?.user?.id || null;
+        }
+        if (!userId || !client) {
+            setAuthAlert("Veuillez d'abord confirmer votre adresse e-mail.", 'error');
+            if (btn)
+                btn.disabled = false;
+            return;
+        }
+        const now = new Date();
+        const trialEndsAt = new Date(now.getTime() + 14 * 24 * 3600 * 1000).toISOString();
+        state.currentUser = {
+            id: userId,
+            email: email,
+            fullName: fullName,
+            businessName: businessName,
+            role: 'Administrateur',
+            phone: phone,
+            activityType: activityType,
+            subscriptionPlan: 'trial_14d',
+            subscriptionStatus: 'trial',
+            trialEndsAt: trialEndsAt,
+            preferredCurrency: preferredCurrency,
+            logoUrl: logoUrl || undefined,
+            description: description || undefined
+        };
+        state.bookingConfig.businessName = businessName;
+        state.bookingConfig.activityType = activityType;
+        state.bookingConfig.phoneContact = phone;
+        state.bookingConfig.description = description || 'Prenez rendez-vous en ligne en toute simplicité';
+        saveStorage();
+        await client.from('profiles').upsert({
+            id: userId,
+            email: email,
+            full_name: fullName,
+            business_name: businessName,
+            phone: phone || null,
+            activity_type: activityType,
+            subscription_plan: 'trial_14d',
+            subscription_status: 'trial',
+            subscription_started_at: now.toISOString(),
+            trial_ends_at: trialEndsAt,
+            preferred_currency: preferredCurrency,
+            logo_url: logoUrl || null,
+            description: description || null,
+            updated_at: now.toISOString()
+        }, { onConflict: 'id' });
+        await client.from('booking_configs').upsert({
+            user_id: userId,
+            business_name: businessName,
+            activity_type: activityType,
+            phone_contact: phone || null,
+            description: description || 'Bienvenue sur notre espace de réservation en ligne.',
+            updated_at: now.toISOString()
+        }, { onConflict: 'user_id' });
+        updateAuthUI();
+        await loadSupabaseData();
+        if (subscriptionPlan !== 'trial_14d') {
+            await initiateSasPayCheckout(subscriptionPlan, preferredCurrency);
+        }
+        else {
+            showToast('Compte créé ! Votre essai gratuit de 14 jours est activé.');
+        }
+    }
+    catch (err) {
+        console.warn('Erreur finalisation inscription:', err);
+        setAuthAlert("Une erreur est survenue lors de la finalisation.", 'error');
+    }
+    finally {
+        if (btn)
+            btn.disabled = false;
+    }
 }
 async function handleLogout() {
     if (confirm('Voulez-vous vous déconnecter de votre espace de gestion ?')) {
@@ -6548,6 +6851,45 @@ async function init() {
     if (state.currentUser && supabaseClient) {
         await loadSupabaseData();
         await checkSasPayReturn();
+    }
+    else if (!state.currentUser && supabaseClient) {
+        // Si l'utilisateur revient après avoir cliqué sur le lien de vérification e-mail
+        try {
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const user = sessData?.session?.user;
+            if (user && user.email_confirmed_at) {
+                const { data: prof } = await supabaseClient
+                    .from('profiles')
+                    .select('business_name, full_name')
+                    .eq('id', user.id)
+                    .maybeSingle();
+                const hasCompletedOnboarding = prof && prof.business_name && prof.business_name !== 'Mon Établissement';
+                if (!hasCompletedOnboarding) {
+                    signupVerifiedUserId = user.id;
+                    signupVerifiedEmail = user.email || '';
+                    document.getElementById('tabBtnSignup')?.click();
+                    const emailInput = document.getElementById('signupEmail');
+                    if (emailInput)
+                        emailInput.value = signupVerifiedEmail;
+                    if (signupGoToStepFn)
+                        signupGoToStepFn(2);
+                    showToast('Adresse e-mail vérifiée ! Complétez les informations de votre établissement.');
+                }
+                else {
+                    state.currentUser = {
+                        id: user.id,
+                        email: user.email || '',
+                        fullName: prof.full_name || 'Responsable',
+                        businessName: prof.business_name || 'Mon Établissement',
+                        role: 'Administrateur'
+                    };
+                    saveStorage();
+                    updateAuthUI();
+                    await loadSupabaseData();
+                }
+            }
+        }
+        catch (e) { }
     }
 }
 document.addEventListener('DOMContentLoaded', () => {

@@ -45,6 +45,7 @@ alter table public.profiles add column if not exists subscription_ends_at timest
 alter table public.profiles add column if not exists trial_ends_at timestamp with time zone default (now() + interval '14 days');
 alter table public.profiles add column if not exists logo_url text;
 alter table public.profiles add column if not exists description text;
+alter table public.profiles add column if not exists preferred_currency text default 'XOF';
 
 -- Créer automatiquement les profils manquants pour les comptes déjà présents dans auth.users
 insert into public.profiles (

@@ -6,11 +6,29 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SASPAY_PLANS: Record<string, Record<string, string> & { days: number; label: string }> = {
-  mensuel_10k: { XOF: "10000.00", EUR: "15.50", USD: "16.50", days: 30, label: "Flexibilité Mensuelle" },
-  trimestriel_25k: { XOF: "25000.00", EUR: "38.50", USD: "41.50", days: 90, label: "Formule Trimestrielle" },
-  annuel_80k: { XOF: "80000.00", EUR: "122.00", USD: "132.00", days: 365, label: "Sérénité Annuelle" },
+const BASE_XOF: Record<string, { xof: number; days: number; label: string }> = {
+  mensuel_10k: { xof: 10000, days: 30, label: "Flexibilité Mensuelle" },
+  trimestriel_25k: { xof: 25000, days: 90, label: "Formule Trimestrielle" },
+  annuel_80k: { xof: 80000, days: 365, label: "Sérénité Annuelle" },
 };
+
+const XOF_PER_UNIT: Record<string, number> = {
+  XOF: 1,
+  XAF: 1,
+  EUR: 655.957,
+  USD: 600,
+  GBP: 765,
+  CAD: 435,
+  GHS: 40,
+  NGN: 0.39,
+  GNF: 0.071,
+};
+
+function computeCeilingAmount(xofAmount: number, currency: string): string {
+  const rate = XOF_PER_UNIT[currency] || 1;
+  const converted = Math.ceil(xofAmount / rate);
+  return `${converted}.00`;
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -32,7 +50,7 @@ serve(async (req) => {
     const body = await req.json();
     const { userId, email, fullName, phone, planCode, currency, returnOrigin } = body || {};
 
-    const planMeta = SASPAY_PLANS[planCode];
+    const planMeta = BASE_XOF[planCode];
     if (!userId || !email || !planMeta) {
       return new Response(
         JSON.stringify({ success: false, error: "Paramètres invalides (plan ou utilisateur manquant)." }),
@@ -40,10 +58,9 @@ serve(async (req) => {
       );
     }
 
-    const chosenCurrency = ["XOF", "EUR", "USD"].includes(String(currency || "").toUpperCase())
-      ? String(currency).toUpperCase()
-      : "XOF";
-    const decimalAmount = planMeta[chosenCurrency] || planMeta.XOF;
+    const upperCurr = String(currency || "XOF").toUpperCase();
+    const chosenCurrency = XOF_PER_UNIT[upperCurr] ? upperCurr : "XOF";
+    const decimalAmount = computeCeilingAmount(planMeta.xof, chosenCurrency);
     const originUrl = (returnOrigin || req.headers.get("origin") || "https://creno2-0.onrender.com").replace(/\/$/, "");
 
     const sessionPayload = {
