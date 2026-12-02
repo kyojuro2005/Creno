@@ -5194,7 +5194,7 @@ async function handleLogin(email: string, pass: string): Promise<void> {
 
   const client = getSupabaseClient();
   if (!client) {
-    setAuthAlert("Une erreur est survenue.", 'error');
+    setAuthAlert("Connexion au serveur impossible. Vérifiez votre connexion internet et rechargez la page.", 'error');
     if (btn) btn.disabled = false;
     return;
   }
@@ -5206,19 +5206,24 @@ async function handleLogin(email: string, pass: string): Promise<void> {
     });
 
     if (error) {
-      console.warn('[Connexion Error]', error.message);
+      console.warn('[Connexion Error]', error);
       const msg = (error.message || '').toLowerCase();
-      if (
+      if (msg.includes('email not confirmed') || msg.includes('not confirmed')) {
+        setAuthAlert("Votre adresse email n'est pas encore confirmée. Vérifiez votre boîte mail ou désactivez 'Confirm email' dans Supabase.", 'error');
+      } else if (
         msg.includes('invalid') ||
         msg.includes('credential') ||
         msg.includes('password') ||
         msg.includes('grant') ||
-        msg.includes('user not found') ||
-        error.status === 400
+        msg.includes('user not found')
       ) {
         setAuthAlert("L'un des deux identifiants est incorrect.", 'error');
+      } else if (error.status === 429 || msg.includes('rate') || msg.includes('too many')) {
+        setAuthAlert("Trop de tentatives. Veuillez patienter quelques instants.", 'error');
+      } else if (!error.status || msg.includes('fetch') || msg.includes('network')) {
+        setAuthAlert("Impossible de joindre le serveur. Vérifiez votre connexion internet.", 'error');
       } else {
-        setAuthAlert("Une erreur est survenue.", 'error');
+        setAuthAlert(`Erreur de connexion : ${error.message || 'inconnue'}`, 'error');
       }
       if (btn) btn.disabled = false;
       return;
@@ -5243,7 +5248,7 @@ async function handleLogin(email: string, pass: string): Promise<void> {
     }
   } catch (err: any) {
     console.warn('[Connexion Catch]', err);
-    setAuthAlert("Une erreur est survenue.", 'error');
+    setAuthAlert(`Erreur de connexion : ${err?.message || 'inconnue'}`, 'error');
   } finally {
     if (btn) btn.disabled = false;
   }
