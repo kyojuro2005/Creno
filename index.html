@@ -373,7 +373,18 @@
             </svg>
             <span class="link-label">Historique</span>
           </span>
-          <span class="sidebar-counter" id="sidebarCountHistory">0</span>
+          <span class="sidebar-counter" id="sidebarCountHistory" style="display: none;">0</span>
+        </button>
+
+        <!-- Tarifs & Abonnements -->
+        <button class="sidebar-link" data-view="pricing" id="navBtnPricing">
+          <span class="link-inner">
+            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
+            </svg>
+            <span class="link-label">Tarifs</span>
+          </span>
         </button>
 
         <!-- 5. Fréquence -->
@@ -836,6 +847,116 @@
                 Aucun rendez-vous archivé dans cette catégorie pour le moment.
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- VUE : TARIFS & ABONNEMENTS (PME)                              -->
+        <!-- ============================================================= -->
+        <section class="view-panel" id="view-pricing">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">Tarifs &amp; Abonnements</h2>
+              <p class="view-subtitle">Toutes les formules incluent l'ensemble des fonctionnalités Créno. Paiement sécurisé par Mobile Money (Afrique) et Carte Bancaire internationale.</p>
+            </div>
+            <div class="view-header-btns" style="display: flex; align-items: center; gap: 10px;">
+              <label for="pricingCurrencySelect" style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Devise :</label>
+              <select id="pricingCurrencySelect" class="form-select" style="width: auto; padding: 7px 12px; font-size: 13px;">
+                <option value="XOF" selected>FCFA (XOF)</option>
+                <option value="EUR">Euro (EUR)</option>
+                <option value="USD">Dollar (USD)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="saas-table-card padding-card" style="margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <div style="font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Votre formule actuelle</div>
+              <div style="font-size: 17px; font-weight: 800; color: var(--text-main); margin-top: 2px;" id="pricingCurrentPlanLabel">Essai Découverte (14 jours)</div>
+              <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 2px;" id="pricingCurrentPlanDesc">Statut en cours de chargement...</div>
+            </div>
+            <span class="subscription-account-badge trial" id="pricingCurrentBadge">Essai</span>
+          </div>
+
+          <div class="pricing-plans-grid">
+            <!-- 1. Essai gratuit 14 jours -->
+            <div class="pricing-plan-card">
+              <div class="plan-card-body">
+                <div class="plan-badge-tag">Essai Découverte</div>
+                <div class="plan-price-row">
+                  <span class="plan-price-val">Gratuit</span>
+                  <span class="plan-price-period">/ 14 jours</span>
+                </div>
+                <p class="plan-card-desc">Attribué automatiquement une seule fois à la création du compte pour tester Créno sans engagement.</p>
+                <ul class="plan-card-features">
+                  <li>Prise de rendez-vous illimitée</li>
+                  <li>Lien client et code QR</li>
+                  <li>Rappels WhatsApp et PWA</li>
+                </ul>
+                <button type="button" class="btn-subtle btn-block" disabled style="margin-top: 14px; opacity: 0.7; cursor: not-allowed;" id="btnPricingTrialInfo">Inclus à l'inscription (1x)</button>
+              </div>
+            </div>
+
+            <!-- 2. Mensuel 10 000 FCFA -->
+            <div class="pricing-plan-card">
+              <div class="plan-card-body">
+                <div class="plan-badge-tag">Flexibilité Mensuelle</div>
+                <div class="plan-price-row">
+                  <span class="plan-price-val" data-plan-price="mensuel_10k">10 000 FCFA</span>
+                  <span class="plan-price-period">/ mois</span>
+                </div>
+                <p class="plan-card-desc">Formule sans engagement de durée pour conserver une flexibilité de trésorerie mois par mois.</p>
+                <ul class="plan-card-features">
+                  <li>Gestion autonome de l'établissement</li>
+                  <li>Calendrier &amp; rappels clients inclus</li>
+                  <li>Support standard par messagerie</li>
+                </ul>
+                <button type="button" class="btn-primary btn-block btn-saspay-subscribe" data-plan="mensuel_10k" style="margin-top: 14px;">Souscrire (Mensuel)</button>
+              </div>
+            </div>
+
+            <!-- 3. Trimestriel 25 000 FCFA -->
+            <div class="pricing-plan-card recommended-plan">
+              <div class="plan-card-body">
+                <div class="plan-badge-tag highlight-badge">Recommandé : Économisez 5 000 FCFA</div>
+                <div class="plan-price-row">
+                  <span class="plan-price-val" data-plan-price="trimestriel_25k">25 000 FCFA</span>
+                  <span class="plan-price-period">/ 3 mois</span>
+                </div>
+                <p class="plan-card-desc">Le choix idéal des professionnels actifs. Assure la stabilité opérationnelle sur tout le trimestre.</p>
+                <ul class="plan-card-features">
+                  <li>Économie directe de 5 000 FCFA</li>
+                  <li>Continuité d'activité garantie</li>
+                  <li>Accompagnement prioritaire</li>
+                </ul>
+                <button type="button" class="btn-primary btn-block btn-saspay-subscribe" data-plan="trimestriel_25k" style="margin-top: 14px;">Souscrire (Trimestriel)</button>
+              </div>
+            </div>
+
+            <!-- 4. Annuel 80 000 FCFA -->
+            <div class="pricing-plan-card">
+              <div class="plan-card-body">
+                <div class="plan-badge-tag">Sérénité Annuelle</div>
+                <div class="plan-price-row">
+                  <span class="plan-price-val" data-plan-price="annuel_80k">80 000 FCFA</span>
+                  <span class="plan-price-period">/ an</span>
+                </div>
+                <p class="plan-card-desc">Le tarif le plus avantageux pour les structures pérennes. Économisez 40 000 FCFA chaque année.</p>
+                <ul class="plan-card-features">
+                  <li>Coût mensuel le plus bas garanti</li>
+                  <li>Sérénité budgétaire sur 12 mois</li>
+                  <li>Assistance dédiée prioritaire</li>
+                </ul>
+                <button type="button" class="btn-primary btn-block btn-saspay-subscribe" data-plan="annuel_80k" style="margin-top: 14px;">Souscrire (Annuel)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="saas-table-card padding-card" style="margin-top: 18px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Moyens de paiement acceptés via SasPay</div>
+            <p style="font-size: 12.5px; color: var(--text-muted); margin: 0; line-height: 1.5;">
+              Mobile Money Afrique (Moov / Flooz, Yas / T-Money, Orange Money, MTN MoMo, Wave, etc.) et Cartes Bancaires internationales (Visa, Mastercard) pour les paiements depuis l'Afrique, l'Europe ou l'Amérique.
+            </p>
           </div>
         </section>
 
@@ -1974,9 +2095,19 @@
         <button type="button" class="modal-close" id="btnCloseSubscriptionModal">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 13px; color: var(--text-muted); margin: 0 0 16px 0; line-height: 1.5;">
-          Sélectionnez la durée de votre abonnement pour assurer la continuité opérationnelle de votre établissement.
-        </p>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap;">
+          <p style="font-size: 13px; color: var(--text-muted); margin: 0; line-height: 1.5;">
+            Sélectionnez votre formule. Paiement sécurisé par Mobile Money (Moov, Yas/T-Money, Orange, MTN...) ou Carte Bancaire via SasPay.
+          </p>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="modalSubCurrencySelect" style="font-size: 12px; font-weight: 600; color: var(--text-muted);">Devise :</label>
+            <select id="modalSubCurrencySelect" class="form-select" style="width: auto; padding: 5px 10px; font-size: 12.5px;">
+              <option value="XOF" selected>FCFA (XOF)</option>
+              <option value="EUR">Euro (EUR)</option>
+              <option value="USD">Dollar (USD)</option>
+            </select>
+          </div>
+        </div>
 
         <div class="paid-plans-selection-grid">
           <!-- 1. Mensuel -->
@@ -2036,7 +2167,7 @@
 
         <div class="modal-box-footer">
           <button type="button" class="btn-subtle" id="btnCancelSubscriptionModal">Annuler</button>
-          <button type="button" class="btn-primary" id="btnConfirmSubscriptionPlan">Activer cet abonnement</button>
+          <button type="button" class="btn-primary" id="btnConfirmSubscriptionPlan">Payer via SasPay (Mobile Money / Carte)</button>
         </div>
       </div>
     </div>
@@ -2074,6 +2205,13 @@
             <polyline points="12 6 12 12 16 14"></polyline>
           </svg>
           <span>Essais Gratuits</span>
+        </button>
+        <button type="button" class="master-nav-item" id="navMasterPricing" data-master-view="pricing">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="2" y1="10" x2="22" y2="10"></line>
+          </svg>
+          <span>Tarifs</span>
         </button>
         <button type="button" class="master-nav-item" data-master-filter="actif">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2269,6 +2407,75 @@
       <!-- Vue Dédiée Fiche Client (Master Admin - S'affiche à la place du dashboard au clic sur Détails) -->
       <section id="masterDetailView" class="master-detail-page" style="display: none;">
         <!-- Contenu injecté dynamiquement -->
+      </section>
+
+      <!-- Vue Tarifs Master Admin (Rappel des grilles tarifaires officielles) -->
+      <section id="masterPricingView" class="master-detail-page" style="display: none;">
+        <div class="master-detail-topbar">
+          <div>
+            <h2 class="master-detail-title">Grille Tarifaire Officielle Créno</h2>
+            <div class="master-detail-sub">Référence des formules d'abonnement encaissées via SasPay</div>
+          </div>
+        </div>
+        <div class="pricing-plans-grid">
+          <div class="pricing-plan-card">
+            <div class="plan-card-body">
+              <div class="plan-badge-tag">Essai Découverte</div>
+              <div class="plan-price-row">
+                <span class="plan-price-val">Gratuit</span>
+                <span class="plan-price-period">/ 14 jours</span>
+              </div>
+              <p class="plan-card-desc">Attribué une seule fois par défaut à la création du compte.</p>
+              <ul class="plan-card-features">
+                <li>14 jours à compter de l'inscription</li>
+                <li>Alerte 5 jours avant échéance</li>
+                <li>Blocage automatique si non renouvelé</li>
+              </ul>
+            </div>
+          </div>
+          <div class="pricing-plan-card">
+            <div class="plan-card-body">
+              <div class="plan-badge-tag">Flexibilité Mensuelle</div>
+              <div class="plan-price-row">
+                <span class="plan-price-val">10 000 FCFA</span>
+                <span class="plan-price-period">/ mois</span>
+              </div>
+              <p class="plan-card-desc">Formule mensuelle sans engagement (30 jours).</p>
+              <ul class="plan-card-features">
+                <li>Mobile Money Afrique &amp; Carte</li>
+                <li>Renouvellement 30 jours</li>
+              </ul>
+            </div>
+          </div>
+          <div class="pricing-plan-card recommended-plan">
+            <div class="plan-card-body">
+              <div class="plan-badge-tag highlight-badge">Recommandé : -5 000 FCFA</div>
+              <div class="plan-price-row">
+                <span class="plan-price-val">25 000 FCFA</span>
+                <span class="plan-price-period">/ 3 mois</span>
+              </div>
+              <p class="plan-card-desc">Formule trimestrielle recommandée (90 jours).</p>
+              <ul class="plan-card-features">
+                <li>Soit 8 333 FCFA / mois</li>
+                <li>Renouvellement 90 jours</li>
+              </ul>
+            </div>
+          </div>
+          <div class="pricing-plan-card">
+            <div class="plan-card-body">
+              <div class="plan-badge-tag">Sérénité Annuelle</div>
+              <div class="plan-price-row">
+                <span class="plan-price-val">80 000 FCFA</span>
+                <span class="plan-price-period">/ an</span>
+              </div>
+              <p class="plan-card-desc">Formule annuelle la plus avantageuse (365 jours).</p>
+              <ul class="plan-card-features">
+                <li>Soit 6 666 FCFA / mois</li>
+                <li>Économie de 40 000 FCFA / an</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </div>

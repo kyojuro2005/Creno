@@ -37,7 +37,7 @@ getSupabaseClient();
 // ==============================================================================
 
 type AppointmentStatus = 'en_attente' | 'confirme' | 'annule' | 'honore';
-type ViewName = 'dashboard' | 'appointments' | 'collaborators' | 'notifications' | 'history' | 'frequency' | 'settings' | 'account';
+type ViewName = 'dashboard' | 'appointments' | 'collaborators' | 'notifications' | 'history' | 'pricing' | 'frequency' | 'settings' | 'account';
 type HistoryPeriod = 'weekly' | 'monthly' | 'all';
 type HistoryStatusFilter = 'ALL' | 'VALID' | 'CANCELLED';
 
@@ -695,11 +695,18 @@ function updateNotificationBadge(): void {
     }
   }
 
-  // Historique inclut tous les rendez-vous traités (confirmés, honorés ou annulés)
-  const historyCount = state.appointments.filter(a => a.status === 'confirme' || a.status === 'honore' || a.status === 'annule').length;
+  // Historique : afficher uniquement le nombre d'éléments non encore consultés
+  const historyApts = state.appointments.filter(a => a.status === 'confirme' || a.status === 'honore' || a.status === 'annule');
+  let seenHistoryIds: string[] = [];
+  try {
+    const rawSeen = localStorage.getItem(`creno_seen_history_${state.currentUser?.id || 'default'}`);
+    if (rawSeen) seenHistoryIds = JSON.parse(rawSeen);
+  } catch (e) {}
+  const unseenHistoryCount = historyApts.filter(a => !seenHistoryIds.includes(a.id)).length;
   const histEl = document.getElementById('sidebarCountHistory');
   if (histEl) {
-    histEl.textContent = String(historyCount);
+    histEl.textContent = String(unseenHistoryCount);
+    histEl.style.display = unseenHistoryCount > 0 ? 'inline-flex' : 'none';
   }
 
   // Notifications non lues
@@ -785,6 +792,16 @@ function switchView(viewName: ViewName): void {
     }
   });
 
+  // Dès que le responsable entre dans l'historique, marquer les éléments actuels comme vus
+  if (viewName === 'history') {
+    const historyIds = state.appointments
+      .filter(a => a.status === 'confirme' || a.status === 'honore' || a.status === 'annule')
+      .map(a => a.id);
+    try {
+      localStorage.setItem(`creno_seen_history_${state.currentUser?.id || 'default'}`, JSON.stringify(historyIds));
+    } catch (e) {}
+  }
+
   // Dès que le responsable entre dans les notifications, marquer automatiquement comme lues
   if (viewName === 'notifications') {
     let hasUnread = false;
@@ -819,6 +836,7 @@ function renderCurrentView(): void {
   if (state.currentView === 'collaborators') renderCollaboratorsView();
   if (state.currentView === 'notifications') renderNotifications();
   if (state.currentView === 'history') renderHistory();
+  if (state.currentView === 'pricing') renderPricingView();
   if (state.currentView === 'frequency') renderFrequency();
   if (state.currentView === 'settings') renderSettings();
   if (state.currentView === 'account') renderAccount();
@@ -1013,10 +1031,55 @@ function openSubscriptionModal(): void {
   if (modal) modal.style.display = 'flex';
 }
 
-async function handleConfirmSubscriptionPlan(): Promise<void> {
+function renderPricingView(): void {
   if (!state.currentUser) return;
-  const selectedRadio = document.querySelector<HTMLInputElement>('input[name="modalSubPlan"]:checked');
-  const chosenPlan = selectedRadio?.value || 'trimestriel_25k';
+  const labelEl = document.getElementById('pricingCurrentPlanLabel');
+  const descEl = document.getElementById('pricingCurrentPlanDesc');
+  const badgeEl = document.getElementById('pricingCurrentBadge');
+
+  const isPaid = state.currentUser.subscriptionStatus === 'actif' || state.currentUser.subscriptionStatus === 'active';
+  const isSuspended = state.currentUser.subscriptionStatus === 'suspendu' || state.currentUser.accountStatus === 'suspendu';
+  const remaining = getTrialRemainingDays();
+  const isExpired = state.currentUser.subscriptionStatus === 'expire' || (!isPaid && remaining <= 0);
+
+  if (labelEl) labelEl.textContent = getSubscriptionPlanLabel(state.currentUser.subscriptionPlan);
+
+  if (badgeEl && descEl) {
+    if (isSuspended) {
+      badgeEl.className = 'subscription-account-badge expired';
+      badgeEl.textContent = 'Suspendu';
+      descEl.textContent = "Votre compte est actuellement suspendu par l'administration.";
+    } else if (isPaid) {
+      badgeEl.className = 'subscription-account-badge active';
+      badgeEl.textContent = 'Abonnement Actif';
+      descEl.textContent = 'Votre abonnement est actif. Vos clients peuvent réserver à tout moment.';
+    } else if (isExpired) {
+      badgeEl.className = 'subscription-account-badge expired';
+      badgeEl.textContent = 'Essai Expiré';
+      descEl.textContent = 'Votre essai gratuit de 14 jours est terminé. Souscrivez à une formule payante pour réactiver vos réservations.';
+    } else {
+      badgeEl.className = 'subscription-account-badge trial';
+      badgeEl.textContent = `Essai (${remaining} j)`;
+      descEl.textContent = `Il vous reste ${remaining} jour${remaining > 1 ? 's' : ''} sur votre essai gratuit.`;
+    }
+  }
+}
+
+function updatePricingDisplayCurrency(currency: string): void {
+  const map: Record<string, Record<string, string>> = {
+    XOF: { mensuel_10k: '10 000 FCFA', trimestriel_25k: '25 000 FCFA', annuel_80k: '80 000 FCFA' },
+    EUR: { mensuel_10k: '15,50 €', trimestriel_25k: '38,50 €', annuel_80k: '122,00 €' },
+    USD: { mensuel_10k: '$16.50', trimestriel_25k: '$41.50', annuel_80k: '$132.00' }
+  };
+  const chosen = map[currency] || map.XOF;
+  document.querySelectorAll<HTMLElement>('[data-plan-price]').forEach(el => {
+    const code = el.getAttribute('data-plan-price') || '';
+    if (chosen[code]) el.textContent = chosen[code];
+  });
+}
+
+async function initiateSasPayCheckout(chosenPlan: string, currency: string = 'XOF'): Promise<void> {
+  if (!state.currentUser) return;
 
   // Règle formelle : le plan gratuit ne peut pas être choisi une deuxième fois
   if (chosenPlan === 'trial_14d') {
@@ -1024,43 +1087,119 @@ async function handleConfirmSubscriptionPlan(): Promise<void> {
     return;
   }
 
-  const now = new Date();
-  let durationDays = 90;
-  if (chosenPlan === 'mensuel_10k') durationDays = 30;
-  else if (chosenPlan === 'annuel_80k') durationDays = 365;
-  const startedAt = now.toISOString();
-  const endsAt = new Date(now.getTime() + durationDays * 24 * 3600 * 1000).toISOString();
-
-  state.currentUser.subscriptionPlan = chosenPlan;
-  state.currentUser.subscriptionStatus = 'actif';
-  state.currentUser.subscriptionStartedAt = startedAt;
-  state.currentUser.subscriptionEndsAt = endsAt;
-  saveStorage();
-
-  const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('profiles').update({
-        subscription_plan: chosenPlan,
-        subscription_status: 'actif',
-        subscription_started_at: startedAt,
-        subscription_ends_at: endsAt,
-        updated_at: startedAt
-      }).eq('id', state.currentUser.id);
-
-      await logUserActivity('activation_abonnement', 'profile', state.currentUser.id, {
-        plan: chosenPlan
-      });
-    } catch (e) {
-      console.warn('Erreur activation abonnement Supabase', e);
-    }
+  const confirmBtn = document.getElementById('btnConfirmSubscriptionPlan') as HTMLButtonElement | null;
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Connexion à SasPay...';
   }
 
-  const modal = document.getElementById('modalSubscriptionPlans');
-  if (modal) modal.style.display = 'none';
+  try {
+    const res = await fetch('/api/saspay/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: state.currentUser.id,
+        email: state.currentUser.email,
+        fullName: state.currentUser.fullName || state.currentUser.businessName || state.currentUser.email,
+        phone: state.currentUser.phone || state.bookingConfig.phoneContact || '',
+        planCode: chosenPlan,
+        currency
+      })
+    });
 
-  renderCurrentView();
-  showToast('Abonnement Créno activé avec succès.');
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.checkoutUrl) {
+      alert(data.error || "Impossible d'initialiser le paiement SasPay. Vérifiez que la clé API SasPay est configurée sur le serveur.");
+      return;
+    }
+
+    sessionStorage.setItem('creno_pending_saspay', JSON.stringify({
+      sessionId: data.sessionId,
+      planCode: chosenPlan
+    }));
+
+    window.location.href = data.checkoutUrl;
+  } catch (err) {
+    console.warn('Erreur initiation SasPay:', err);
+    alert("Erreur réseau lors de la connexion à SasPay.");
+  } finally {
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Payer via SasPay (Mobile Money / Carte)';
+    }
+  }
+}
+
+async function checkSasPayReturn(): Promise<void> {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('saspay_return') !== '1' || !state.currentUser) return;
+
+  let pendingRaw: string | null = null;
+  try { pendingRaw = sessionStorage.getItem('creno_pending_saspay'); } catch (e) {}
+  if (!pendingRaw) return;
+
+  let pending: { sessionId: string; planCode: string } | null = null;
+  try { pending = JSON.parse(pendingRaw); } catch (e) {}
+  if (!pending?.sessionId) return;
+
+  try {
+    const res = await fetch(`/api/saspay/verify-session?session_id=${encodeURIComponent(pending.sessionId)}&user_id=${encodeURIComponent(state.currentUser.id)}&plan=${encodeURIComponent(pending.planCode)}`);
+    const data = await res.json();
+
+    if (data?.verified && data.status === 'SUCCESS') {
+      sessionStorage.removeItem('creno_pending_saspay');
+
+      const now = new Date();
+      let durationDays = 90;
+      if (pending.planCode === 'mensuel_10k') durationDays = 30;
+      else if (pending.planCode === 'annuel_80k') durationDays = 365;
+      const startedAt = now.toISOString();
+      const endsAt = new Date(now.getTime() + durationDays * 24 * 3600 * 1000).toISOString();
+
+      state.currentUser.subscriptionPlan = pending.planCode;
+      state.currentUser.subscriptionStatus = 'actif';
+      state.currentUser.subscriptionStartedAt = startedAt;
+      state.currentUser.subscriptionEndsAt = endsAt;
+      saveStorage();
+
+      // Synchroniser aussi depuis le frontend au cas où SUPABASE_SERVICE_ROLE_KEY ne serait pas défini
+      const client = getSupabaseClient();
+      if (client) {
+        await client.from('profiles').update({
+          status: 'actif',
+          subscription_plan: pending.planCode,
+          subscription_status: 'actif',
+          subscription_started_at: startedAt,
+          subscription_ends_at: endsAt,
+          updated_at: startedAt
+        }).eq('id', state.currentUser.id);
+
+        await logUserActivity('paiement_saspay_valide', 'profile', state.currentUser.id, {
+          plan: pending.planCode,
+          transactionId: data.transactionId
+        });
+      }
+
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, '', cleanUrl);
+      renderCurrentView();
+      showToast('Paiement SasPay confirmé ! Votre abonnement Créno est actif.');
+    } else if (data?.status === 'FAILED' || data?.status === 'CANCELLED') {
+      sessionStorage.removeItem('creno_pending_saspay');
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, '', cleanUrl);
+      alert("Le paiement n'a pas abouti (" + data.status + "). Aucun montant n'a été validé.");
+    }
+  } catch (e) {
+    console.warn('Erreur vérification SasPay:', e);
+  }
+}
+
+async function handleConfirmSubscriptionPlan(): Promise<void> {
+  const selectedRadio = document.querySelector<HTMLInputElement>('input[name="modalSubPlan"]:checked');
+  const chosenPlan = selectedRadio?.value || 'trimestriel_25k';
+  const currency = (document.getElementById('modalSubCurrencySelect') as HTMLSelectElement)?.value || 'XOF';
+  await initiateSasPayCheckout(chosenPlan, currency);
 }
 
 // ==============================================================================
@@ -5379,6 +5518,18 @@ function bindEvents(): void {
   });
   document.getElementById('btnConfirmSubscriptionPlan')?.addEventListener('click', handleConfirmSubscriptionPlan);
 
+  // Page Tarifs PME & Devise SasPay
+  document.getElementById('pricingCurrencySelect')?.addEventListener('change', (e) => {
+    updatePricingDisplayCurrency((e.target as HTMLSelectElement).value);
+  });
+  document.querySelectorAll<HTMLButtonElement>('.btn-saspay-subscribe').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const plan = btn.getAttribute('data-plan') || 'trimestriel_25k';
+      const currency = (document.getElementById('pricingCurrencySelect') as HTMLSelectElement)?.value || 'XOF';
+      initiateSasPayCheckout(plan, currency);
+    });
+  });
+
   // Navigation Calendrier Dashboard Pro
   document.getElementById('btnDashCalPrev')?.addEventListener('click', () => {
     dashCalendarMonth--;
@@ -5409,6 +5560,21 @@ function bindEvents(): void {
 
   document.querySelectorAll<HTMLButtonElement>('.master-nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
+      const masterView = btn.getAttribute('data-master-view');
+      const overview = document.getElementById('masterDashboardOverview');
+      const detailView = document.getElementById('masterDetailView');
+      const pricingView = document.getElementById('masterPricingView');
+
+      if (masterView === 'pricing') {
+        document.querySelectorAll<HTMLButtonElement>('.master-nav-item').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (overview) overview.style.display = 'none';
+        if (detailView) detailView.style.display = 'none';
+        if (pricingView) pricingView.style.display = 'flex';
+        return;
+      }
+
+      if (pricingView) pricingView.style.display = 'none';
       const status = btn.getAttribute('data-master-filter') || 'all';
       setMasterStatusFilter(status);
     });
@@ -6862,6 +7028,7 @@ async function init(): Promise<void> {
 
   if (state.currentUser && supabaseClient) {
     await loadSupabaseData();
+    await checkSasPayReturn();
   }
 }
 
