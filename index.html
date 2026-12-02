@@ -147,39 +147,8 @@
             <input type="password" id="signupPasswordConfirm" placeholder="••••••••" required minlength="6" autocomplete="new-password">
           </div>
           <button type="button" class="btn-primary btn-block" id="btnSignupNext1">
-            Continuer : Vérifier mon adresse email
+            Continuer : Informations de l'établissement
           </button>
-        </div>
-
-        <!-- Écran indépendant : Vérification de l'adresse email -->
-        <div class="signup-step-pane" id="signupEmailVerifyPane" style="display: none;">
-          <div style="background: #fafafa; border: 1px solid #e5e7eb; border-radius: 14px; padding: 24px 20px; text-align: center;">
-            <div style="width: 48px; height: 48px; border-radius: 50%; background: #18181b; color: #ffffff; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                <polyline points="22,6 12,13 2,6"></polyline>
-              </svg>
-            </div>
-            <h4 style="font-size: 17px; font-weight: 800; color: #18181b; margin: 0 0 8px 0;">Vérifiez votre adresse email</h4>
-            <p style="font-size: 13px; color: #52525b; margin: 0 0 14px 0; line-height: 1.55;">
-              Un e-mail de confirmation vient d'être envoyé à <strong id="verifyEmailTargetDisplay" style="color: #18181b;">votre adresse</strong>.<br>
-              Ouvrez votre boîte de réception (et vos spams), puis cliquez sur le lien <strong>Vérifier mon e-mail</strong> pour débloquer l'étape suivante.
-            </p>
-            <div id="verifyEmailStatusMsg" style="font-size: 12.5px; color: #71717a; margin-bottom: 16px;">
-              En attente de confirmation de votre adresse e-mail...
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <button type="button" class="btn-primary btn-block" id="btnCheckEmailVerified">
-                J'ai vérifié mon e-mail, continuer
-              </button>
-              <button type="button" class="btn-secondary btn-block" id="btnResendVerifyEmail">
-                Renvoyer l'e-mail de confirmation
-              </button>
-              <button type="button" class="btn-subtle btn-block" id="btnBackToStep1FromVerify">
-                Modifier mon adresse e-mail
-              </button>
-            </div>
-          </div>
         </div>
 
         <!-- Étape 2 : Informations de l'établissement -->

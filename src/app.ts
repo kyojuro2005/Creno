@@ -5354,12 +5354,11 @@ function initSignupStepper(): void {
     return false;
   };
 
-  // Étape 1 -> Envoi du mail de confirmation & ouverture de l'écran de vérification
-  document.getElementById('btnSignupNext1')?.addEventListener('click', async () => {
+  // Étape 1 -> Étape 2 directement (sans confirmation par e-mail)
+  document.getElementById('btnSignupNext1')?.addEventListener('click', () => {
     const email = (document.getElementById('signupEmail') as HTMLInputElement)?.value.trim();
     const pass = (document.getElementById('signupPassword') as HTMLInputElement)?.value;
     const confirm = (document.getElementById('signupPasswordConfirm') as HTMLInputElement)?.value;
-    const btnNext1 = document.getElementById('btnSignupNext1') as HTMLButtonElement | null;
 
     if (!email || !email.includes('@')) {
       setAuthAlert('Veuillez renseigner une adresse email valide.', 'error');
@@ -5378,97 +5377,7 @@ function initSignupStepper(): void {
       return;
     }
 
-    const client = getSupabaseClient();
-    if (!client) {
-      setAuthAlert("Erreur de connexion au service d'authentification.", 'error');
-      return;
-    }
-
-    if (btnNext1) {
-      btnNext1.disabled = true;
-      btnNext1.textContent = 'Création et envoi du mail...';
-    }
-
-    try {
-      const { data, error } = await client.auth.signUp({
-        email,
-        password: pass,
-        options: {
-          emailRedirectTo: window.location.origin + window.location.pathname
-        }
-      });
-
-      if (error) {
-        setAuthAlert(error.message || "Impossible de créer le compte avec cet e-mail.", 'error');
-        return;
-      }
-
-      if (data?.user && data?.session) {
-        // Déjà confirmé (si confirm email désactivé)
-        signupVerifiedUserId = data.user.id;
-        signupVerifiedEmail = data.user.email || email;
-        goToStep(2);
-        return;
-      }
-
-      // E-mail de confirmation envoyé : ouvrir la page dédiée
-      pendingVerifyEmail = email;
-      pendingVerifyPassword = pass;
-      signupVerifiedEmail = email;
-
-      const targetEl = document.getElementById('verifyEmailTargetDisplay');
-      const statusEl = document.getElementById('verifyEmailStatusMsg');
-      if (targetEl) targetEl.textContent = email;
-      if (statusEl) {
-        statusEl.textContent = "En attente de confirmation de votre adresse e-mail...";
-        statusEl.style.color = '#71717a';
-      }
-
-      goToStep(15);
-
-      // Vérification automatique toutes les 4 secondes si l'utilisateur confirme dans un autre onglet
-      verifyPollTimer = setInterval(() => {
-        verifyEmailConfirmation(true);
-      }, 4000);
-    } catch (e) {
-      setAuthAlert("Une erreur est survenue lors de l'envoi de l'e-mail.", 'error');
-    } finally {
-      if (btnNext1) {
-        btnNext1.disabled = false;
-        btnNext1.textContent = 'Continuer : Vérifier mon adresse email';
-      }
-    }
-  });
-
-  document.getElementById('btnCheckEmailVerified')?.addEventListener('click', async () => {
-    const btn = document.getElementById('btnCheckEmailVerified') as HTMLButtonElement | null;
-    if (btn) btn.disabled = true;
-    await verifyEmailConfirmation(false);
-    if (btn) btn.disabled = false;
-  });
-
-  document.getElementById('btnResendVerifyEmail')?.addEventListener('click', async () => {
-    const client = getSupabaseClient();
-    const statusEl = document.getElementById('verifyEmailStatusMsg');
-    if (!client || !pendingVerifyEmail) return;
-    try {
-      await client.auth.resend({
-        type: 'signup',
-        email: pendingVerifyEmail,
-        options: { emailRedirectTo: window.location.origin + window.location.pathname }
-      });
-      if (statusEl) {
-        statusEl.textContent = "Un nouvel e-mail de confirmation vient d'être envoyé.";
-        statusEl.style.color = '#15803d';
-      }
-      showToast('E-mail de confirmation renvoyé.');
-    } catch (e) {
-      showToast("Patientez quelques secondes avant de renvoyer l'e-mail.");
-    }
-  });
-
-  document.getElementById('btnBackToStep1FromVerify')?.addEventListener('click', () => {
-    goToStep(1);
+    goToStep(2);
   });
 
   // Étape 2 -> Étape 1
@@ -5584,10 +5493,11 @@ function initSignupStepper(): void {
     }
   });
 
-  // Soumission finale (utilisateur déjà vérifié par e-mail)
+  // Soumission finale directe (sans confirmation par e-mail)
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = ((document.getElementById('signupEmail') as HTMLInputElement)?.value.trim()) || signupVerifiedEmail;
+    const email = (document.getElementById('signupEmail') as HTMLInputElement)?.value.trim();
+    const pass = (document.getElementById('signupPassword') as HTMLInputElement)?.value;
     const actType = selectActivity?.value || '';
     const actCustom = (document.getElementById('signupActivityCustom') as HTMLInputElement)?.value.trim();
     const finalActivity = actType === 'Autre' ? actCustom : actType;
@@ -5605,10 +5515,11 @@ function initSignupStepper(): void {
     const checkedPlan = document.querySelector<HTMLInputElement>('input[name="signupPlan"]:checked');
     const plan = checkedPlan ? checkedPlan.value : 'trial_14d';
 
-    await finalizeVerifiedSignup(
+    await handleSignupDirect(
       fullName,
       bizName,
       email,
+      pass,
       phone,
       finalActivity,
       signupLogoBase64,
@@ -5617,6 +5528,69 @@ function initSignupStepper(): void {
       chosenCurrency
     );
   });
+}
+
+async function handleSignupDirect(
+  fullName: string,
+  businessName: string,
+  email: string,
+  pass: string,
+  phone: string,
+  activityType: string,
+  logoUrl: string,
+  description: string,
+  subscriptionPlan: string,
+  preferredCurrency: string
+): Promise<void> {
+  setAuthAlert(null);
+  const client = getSupabaseClient();
+  const btn = document.getElementById('btnSignupSubmit') as HTMLButtonElement | null;
+  if (!client) {
+    setAuthAlert("Une erreur est survenue.", 'error');
+    return;
+  }
+  if (btn) btn.disabled = true;
+
+  try {
+    const { data, error } = await client.auth.signUp({
+      email,
+      password: pass,
+      options: {
+        data: {
+          full_name: fullName,
+          business_name: businessName,
+          phone: phone,
+          activity_type: activityType,
+          subscription_plan: 'trial_14d'
+        }
+      }
+    });
+
+    if (error) {
+      setAuthAlert(error.message || "Erreur lors de l'inscription.", 'error');
+      return;
+    }
+
+    if (data?.user) {
+      signupVerifiedUserId = data.user.id;
+      signupVerifiedEmail = data.user.email || email;
+      await finalizeVerifiedSignup(
+        fullName,
+        businessName,
+        email,
+        phone,
+        activityType,
+        logoUrl,
+        description,
+        subscriptionPlan,
+        preferredCurrency
+      );
+    }
+  } catch (err) {
+    setAuthAlert("Une erreur est survenue lors de l'inscription.", 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function finalizeVerifiedSignup(
