@@ -3618,8 +3618,14 @@ button,
 }
 
 .pricing-plan-card.recommended-plan {
-  border: 2px solid var(--primary);
+  border: 1px solid var(--border);
   background-color: #f4f4f5;
+}
+
+.pricing-plan-card:has(input[type="radio"]:checked),
+.pricing-plan-card.is-selected {
+  border: 2px solid var(--primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
 
 .plan-badge-tag {
