@@ -154,6 +154,13 @@
         <!-- Étape 2 : Informations de l'établissement -->
         <div class="signup-step-pane" id="signupPane2" style="display: none;">
           <div class="auth-field">
+            <label for="signupCountrySelect">Pays *</label>
+            <select id="signupCountrySelect" class="form-select" required>
+              <option value="" disabled selected>Sélectionnez votre pays</option>
+            </select>
+          </div>
+
+          <div class="auth-field">
             <label for="signupActivityType">Secteur d'activité *</label>
             <select id="signupActivityType" class="form-select" required>
               <option value="" disabled selected>Sélectionnez votre secteur</option>
@@ -175,17 +182,17 @@
 
           <div class="auth-field">
             <label for="signupBusinessName">Nom de votre établissement *</label>
-            <input type="text" id="signupBusinessName" placeholder="Ex: Salon Élégance Lomé" required>
+            <input type="text" id="signupBusinessName" placeholder="Ex: Salon Élégance" required>
           </div>
 
           <div class="auth-field">
             <label for="signupFullName">Nom et prénom du responsable *</label>
-            <input type="text" id="signupFullName" placeholder="Ex: Jean Mensah" required>
+            <input type="text" id="signupFullName" placeholder="Ex: Alan Smile" required>
           </div>
 
           <div class="auth-field">
             <label for="signupPhone">Numéro de téléphone WhatsApp du responsable *</label>
-            <input type="tel" id="signupPhone" placeholder="+228 90 00 00 00" required>
+            <input type="tel" id="signupPhone" placeholder="+000 00 00 00 00" required>
           </div>
 
           <div class="auth-field">
@@ -1178,7 +1185,7 @@
 
                 <div class="auth-field">
                   <label for="cfgAddress">Adresse physique ou quartier</label>
-                  <input type="text" id="cfgAddress" placeholder="Ex: Boulevard du 13 Janvier, Lomé, Togo">
+                  <input type="text" id="cfgAddress" placeholder="Ex: 12 Avenue Centrale">
                   
                   <div class="geolocation-control-box">
                     <label class="geo-checkbox-label">
@@ -1644,7 +1651,7 @@
             
             <div class="auth-field">
               <label for="clientViewNameInput">Votre nom et prénom *</label>
-              <input type="text" id="clientViewNameInput" placeholder="Ex: Koffi Amegan" required>
+              <input type="text" id="clientViewNameInput" placeholder="Ex: Alan Smile" required>
             </div>
             
             <div class="auth-field">
@@ -1802,7 +1809,7 @@
           <form id="formClientSettings" class="client-settings-form">
             <div class="auth-field">
               <label for="clientSettingsName">Nom et prénom</label>
-              <input type="text" id="clientSettingsName" placeholder="Ex: Koffi Amegan">
+              <input type="text" id="clientSettingsName" placeholder="Ex: Alan Smile">
             </div>
             <div class="auth-field">
               <label for="clientSettingsPhone">Numéro WhatsApp</label>

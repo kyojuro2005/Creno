@@ -886,28 +886,424 @@ function renderPricingView() {
         }
     }
 }
-const XOF_PER_UNIT = {
-    XOF: 1,
-    XAF: 1,
-    EUR: 655.957,
-    USD: 600,
-    GBP: 765,
-    CAD: 435,
-    GHS: 40,
-    NGN: 0.39,
-    GNF: 0.071
-};
-const CURRENCY_LABELS = {
-    XOF: { symbol: 'FCFA', after: true },
-    XAF: { symbol: 'FCFA', after: true },
-    EUR: { symbol: '€', after: true },
-    USD: { symbol: '$', after: false },
-    GBP: { symbol: '£', after: false },
-    CAD: { symbol: 'CA$', after: false },
-    GHS: { symbol: 'GHS', after: true },
-    NGN: { symbol: '₦', after: false },
-    GNF: { symbol: 'GNF', after: true }
-};
+const CURRENCIES_CATALOG = [
+    { code: 'AFN', label: 'Afghani afghan (AFN)', symbol: 'AFN', after: true, xofRate: 8.5 },
+    { code: 'MGA', label: 'Ariary malgache (MGA)', symbol: 'Ar', after: true, xofRate: 0.13 },
+    { code: 'THB', label: 'Baht thaïlandais (THB)', symbol: '฿', after: false, xofRate: 17.5 },
+    { code: 'PAB', label: 'Balboa panaméen (PAB)', symbol: 'B/.', after: false, xofRate: 600 },
+    { code: 'ETB', label: 'Birr éthiopien (ETB)', symbol: 'ETB', after: true, xofRate: 5 },
+    { code: 'VES', label: 'Bolivar vénézuélien (VES)', symbol: 'Bs.', after: true, xofRate: 13 },
+    { code: 'BOB', label: 'Boliviano bolivien (BOB)', symbol: 'Bs', after: true, xofRate: 86 },
+    { code: 'GHS', label: 'Cedi ghanéen (GHS)', symbol: 'GHS', after: true, xofRate: 40 },
+    { code: 'CRC', label: 'Colon costaricien (CRC)', symbol: '₡', after: false, xofRate: 1.18 },
+    { code: 'NIO', label: 'Cordoba nicaraguayen (NIO)', symbol: 'C$', after: false, xofRate: 16.3 },
+    { code: 'DKK', label: 'Couronne danoise (DKK)', symbol: 'kr', after: true, xofRate: 88 },
+    { code: 'ISK', label: 'Couronne islandaise (ISK)', symbol: 'kr', after: true, xofRate: 4.3 },
+    { code: 'NOK', label: 'Couronne norvégienne (NOK)', symbol: 'kr', after: true, xofRate: 55 },
+    { code: 'SEK', label: 'Couronne suédoise (SEK)', symbol: 'kr', after: true, xofRate: 56 },
+    { code: 'CZK', label: 'Couronne tchèque (CZK)', symbol: 'Kč', after: true, xofRate: 26 },
+    { code: 'GMD', label: 'Dalasi gambien (GMD)', symbol: 'D', after: true, xofRate: 8.5 },
+    { code: 'MKD', label: 'Denar macédonien (MKD)', symbol: 'MKD', after: true, xofRate: 10.6 },
+    { code: 'DZD', label: 'Dinar algérien (DZD)', symbol: 'DA', after: true, xofRate: 4.5 },
+    { code: 'BHD', label: 'Dinar bahreïni (BHD)', symbol: 'BHD', after: true, xofRate: 1590 },
+    { code: 'IQD', label: 'Dinar irakien (IQD)', symbol: 'IQD', after: true, xofRate: 0.46 },
+    { code: 'JOD', label: 'Dinar jordanien (JOD)', symbol: 'JOD', after: true, xofRate: 846 },
+    { code: 'KWD', label: 'Dinar koweïtien (KWD)', symbol: 'KWD', after: true, xofRate: 1950 },
+    { code: 'LYD', label: 'Dinar libyen (LYD)', symbol: 'LYD', after: true, xofRate: 124 },
+    { code: 'RSD', label: 'Dinar serbe (RSD)', symbol: 'RSD', after: true, xofRate: 5.6 },
+    { code: 'TND', label: 'Dinar tunisien (TND)', symbol: 'DT', after: true, xofRate: 193 },
+    { code: 'AED', label: 'Dirham des Émirats arabes unis (AED)', symbol: 'AED', after: true, xofRate: 163 },
+    { code: 'MAD', label: 'Dirham marocain (MAD)', symbol: 'MAD', after: true, xofRate: 60 },
+    { code: 'STD', label: 'Dobra santoméen (STN)', symbol: 'Db', after: true, xofRate: 26.8 },
+    { code: 'USD', label: 'Dollar américain (USD)', symbol: '$', after: false, xofRate: 600 },
+    { code: 'AUD', label: 'Dollar australien (AUD)', symbol: 'A$', after: false, xofRate: 390 },
+    { code: 'BSD', label: 'Dollar bahaméen (BSD)', symbol: 'B$', after: false, xofRate: 600 },
+    { code: 'BBD', label: 'Dollar barbadien (BBD)', symbol: 'Bds$', after: false, xofRate: 300 },
+    { code: 'BZD', label: 'Dollar bélizien (BZD)', symbol: 'BZ$', after: false, xofRate: 300 },
+    { code: 'BND', label: 'Dollar brunéien (BND)', symbol: 'B$', after: false, xofRate: 448 },
+    { code: 'CAD', label: 'Dollar canadien (CAD)', symbol: 'CA$', after: false, xofRate: 435 },
+    { code: 'XCD', label: 'Dollar des Caraïbes orientales (XCD)', symbol: 'EC$', after: false, xofRate: 222 },
+    { code: 'BMD', label: 'Dollar des Bermudes (BMD)', symbol: 'BD$', after: false, xofRate: 600 },
+    { code: 'HKD', label: 'Dollar de Hong Kong (HKD)', symbol: 'HK$', after: false, xofRate: 77 },
+    { code: 'SGD', label: 'Dollar de Singapour (SGD)', symbol: 'S$', after: false, xofRate: 448 },
+    { code: 'FJD', label: 'Dollar fidjien (FJD)', symbol: 'FJ$', after: false, xofRate: 265 },
+    { code: 'GYD', label: 'Dollar guyanien (GYD)', symbol: 'G$', after: false, xofRate: 2.87 },
+    { code: 'JMD', label: 'Dollar jamaïcain (JMD)', symbol: 'J$', after: false, xofRate: 3.8 },
+    { code: 'LRD', label: 'Dollar libérien (LRD)', symbol: 'L$', after: false, xofRate: 3.1 },
+    { code: 'NAD', label: 'Dollar namibien (NAD)', symbol: 'N$', after: false, xofRate: 33 },
+    { code: 'NZD', label: 'Dollar néo-zélandais (NZD)', symbol: 'NZ$', after: false, xofRate: 355 },
+    { code: 'SBD', label: 'Dollar salomonais (SBD)', symbol: 'SI$', after: false, xofRate: 71 },
+    { code: 'SRD', label: 'Dollar surinamais (SRD)', symbol: 'SRD', after: true, xofRate: 17 },
+    { code: 'TWD', label: 'Dollar taïwanais (TWD)', symbol: 'NT$', after: false, xofRate: 18.5 },
+    { code: 'TTD', label: 'Dollar trinidadien (TTD)', symbol: 'TT$', after: false, xofRate: 88 },
+    { code: 'VND', label: 'Dong vietnamien (VND)', symbol: '₫', after: true, xofRate: 0.024 },
+    { code: 'AMD', label: 'Dram arménien (AMD)', symbol: 'AMD', after: true, xofRate: 1.54 },
+    { code: 'CVE', label: 'Escudo cap-verdien (CVE)', symbol: 'CVE', after: true, xofRate: 5.95 },
+    { code: 'EUR', label: 'Euro (EUR)', symbol: '€', after: true, xofRate: 655.957 },
+    { code: 'AWG', label: 'Florin arubais (AWG)', symbol: 'ƒ', after: false, xofRate: 335 },
+    { code: 'HUF', label: 'Forint hongrois (HUF)', symbol: 'Ft', after: true, xofRate: 1.6 },
+    { code: 'BIF', label: 'Franc burundais (BIF)', symbol: 'BIF', after: true, xofRate: 0.21 },
+    { code: 'XAF', label: 'Franc CFA BEAC (XAF)', symbol: 'FCFA', after: true, xofRate: 1 },
+    { code: 'XOF', label: 'Franc CFA BCEAO (XOF)', symbol: 'FCFA', after: true, xofRate: 1 },
+    { code: 'XPF', label: 'Franc CFP (XPF)', symbol: 'FCFP', after: true, xofRate: 5.5 },
+    { code: 'KMF', label: 'Franc comorien (KMF)', symbol: 'KMF', after: true, xofRate: 1.33 },
+    { code: 'CDF', label: 'Franc congolais (CDF)', symbol: 'FC', after: true, xofRate: 0.21 },
+    { code: 'DJF', label: 'Franc djiboutien (DJF)', symbol: 'DJF', after: true, xofRate: 3.38 },
+    { code: 'GNF', label: 'Franc guinéen (GNF)', symbol: 'GNF', after: true, xofRate: 0.071 },
+    { code: 'RWF', label: 'Franc rwandais (RWF)', symbol: 'RWF', after: true, xofRate: 0.44 },
+    { code: 'CHF', label: 'Franc suisse (CHF)', symbol: 'CHF', after: true, xofRate: 685 },
+    { code: 'HTG', label: 'Gourde haïtienne (HTG)', symbol: 'G', after: true, xofRate: 4.55 },
+    { code: 'PYG', label: 'Guarani paraguayen (PYG)', symbol: '₲', after: false, xofRate: 0.078 },
+    { code: 'UAH', label: 'Hryvnia ukrainienne (UAH)', symbol: '₴', after: true, xofRate: 14.5 },
+    { code: 'PGK', label: 'Kina papouan-néo-guinéen (PGK)', symbol: 'K', after: true, xofRate: 151 },
+    { code: 'LAK', label: 'Kip laotien (LAK)', symbol: '₭', after: true, xofRate: 0.027 },
+    { code: 'MWK', label: 'Kwacha malawite (MWK)', symbol: 'MK', after: true, xofRate: 0.35 },
+    { code: 'ZMW', label: 'Kwacha zambien (ZMW)', symbol: 'ZK', after: true, xofRate: 22.5 },
+    { code: 'AOA', label: 'Kwanza angolais (AOA)', symbol: 'Kz', after: true, xofRate: 0.66 },
+    { code: 'MMK', label: 'Kyat birman (MMK)', symbol: 'K', after: true, xofRate: 0.29 },
+    { code: 'GEL', label: 'Lari géorgien (GEL)', symbol: '₾', after: true, xofRate: 220 },
+    { code: 'ALL', label: 'Lek albanais (ALL)', symbol: 'L', after: true, xofRate: 6.5 },
+    { code: 'HNL', label: 'Lempira hondurien (HNL)', symbol: 'L', after: false, xofRate: 24 },
+    { code: 'SLE', label: 'Leone sierra-léonais (SLE)', symbol: 'Le', after: true, xofRate: 26.5 },
+    { code: 'MDL', label: 'Leu moldave (MDL)', symbol: 'L', after: true, xofRate: 33.5 },
+    { code: 'RON', label: 'Leu roumain (RON)', symbol: 'lei', after: true, xofRate: 132 },
+    { code: 'BGN', label: 'Lev bulgare (BGN)', symbol: 'лв', after: true, xofRate: 335 },
+    { code: 'SZL', label: 'Lilangeni swazi (SZL)', symbol: 'L', after: true, xofRate: 33 },
+    { code: 'EGP', label: 'Livre égyptienne (EGP)', symbol: 'EGP', after: true, xofRate: 12.2 },
+    { code: 'LBP', label: 'Livre libanaise (LBP)', symbol: 'LBP', after: true, xofRate: 0.0067 },
+    { code: 'GBP', label: 'Livre sterling (GBP)', symbol: '£', after: false, xofRate: 765 },
+    { code: 'SDG', label: 'Livre soudanaise (SDG)', symbol: 'SDG', after: true, xofRate: 1 },
+    { code: 'SSP', label: 'Livre sud-soudanaise (SSP)', symbol: 'SSP', after: true, xofRate: 0.2 },
+    { code: 'SYP', label: 'Livre syrienne (SYP)', symbol: 'SYP', after: true, xofRate: 0.046 },
+    { code: 'TRY', label: 'Livre turque (TRY)', symbol: '₺', after: true, xofRate: 17.4 },
+    { code: 'LSL', label: 'Loti lesothan (LSL)', symbol: 'L', after: true, xofRate: 33 },
+    { code: 'AZN', label: 'Manat azerbaïdjanais (AZN)', symbol: '₼', after: true, xofRate: 353 },
+    { code: 'TMT', label: 'Manat turkmène (TMT)', symbol: 'm', after: true, xofRate: 171 },
+    { code: 'BAM', label: 'Mark convertible bosnien (BAM)', symbol: 'KM', after: true, xofRate: 335 },
+    { code: 'MZN', label: 'Metical mozambicain (MZN)', symbol: 'MT', after: true, xofRate: 9.4 },
+    { code: 'NGN', label: 'Naira nigérian (NGN)', symbol: '₦', after: false, xofRate: 0.39 },
+    { code: 'ERN', label: 'Nakfa érythréen (ERN)', symbol: 'Nfk', after: true, xofRate: 40 },
+    { code: 'BTN', label: 'Ngultrum bhoutanais (BTN)', symbol: 'Nu.', after: true, xofRate: 7.1 },
+    { code: 'MRU', label: 'Ouguiya mauritanien (MRU)', symbol: 'MRU', after: true, xofRate: 15.1 },
+    { code: 'TOP', label: 'Paʻanga tongan (TOP)', symbol: 'T$', after: false, xofRate: 255 },
+    { code: 'MOP', label: 'Pataca macanaise (MOP)', symbol: 'MOP$', after: false, xofRate: 75 },
+    { code: 'ARS', label: 'Peso argentin (ARS)', symbol: '$', after: false, xofRate: 0.6 },
+    { code: 'CLP', label: 'Peso chilien (CLP)', symbol: '$', after: false, xofRate: 0.62 },
+    { code: 'COP', label: 'Peso colombien (COP)', symbol: '$', after: false, xofRate: 0.14 },
+    { code: 'CUP', label: 'Peso cubain (CUP)', symbol: '$', after: false, xofRate: 25 },
+    { code: 'DOP', label: 'Peso dominicain (DOP)', symbol: 'RD$', after: false, xofRate: 10 },
+    { code: 'MXN', label: 'Peso mexicain (MXN)', symbol: '$', after: false, xofRate: 30 },
+    { code: 'PHP', label: 'Peso philippin (PHP)', symbol: '₱', after: false, xofRate: 10.3 },
+    { code: 'UYU', label: 'Peso uruguayen (UYU)', symbol: '$U', after: false, xofRate: 14.3 },
+    { code: 'BWP', label: 'Pula botswanais (BWP)', symbol: 'P', after: true, xofRate: 44 },
+    { code: 'GTQ', label: 'Quetzal guatémaltèque (GTQ)', symbol: 'Q', after: false, xofRate: 77 },
+    { code: 'ZAR', label: 'Rand sud-africain (ZAR)', symbol: 'R', after: false, xofRate: 33 },
+    { code: 'BRL', label: 'Réal brésilien (BRL)', symbol: 'R$', after: false, xofRate: 103 },
+    { code: 'IRR', label: 'Rial iranien (IRR)', symbol: 'IRR', after: true, xofRate: 0.014 },
+    { code: 'OMR', label: 'Rial omanais (OMR)', symbol: 'OMR', after: true, xofRate: 1558 },
+    { code: 'QAR', label: 'Riyal qatarien (QAR)', symbol: 'QAR', after: true, xofRate: 165 },
+    { code: 'SAR', label: 'Riyal saoudien (SAR)', symbol: 'SAR', after: true, xofRate: 160 },
+    { code: 'YER', label: 'Rial yéménite (YER)', symbol: 'YER', after: true, xofRate: 2.4 },
+    { code: 'KHR', label: 'Riel cambodgien (KHR)', symbol: '៛', after: true, xofRate: 0.15 },
+    { code: 'MYR', label: 'Ringgit malaisien (MYR)', symbol: 'RM', after: false, xofRate: 135 },
+    { code: 'BYN', label: 'Rouble biélorusse (BYN)', symbol: 'Br', after: true, xofRate: 183 },
+    { code: 'RUB', label: 'Rouble russe (RUB)', symbol: '₽', after: true, xofRate: 6 },
+    { code: 'MVR', label: 'Rufiyaa maldivienne (MVR)', symbol: 'Rf', after: true, xofRate: 39 },
+    { code: 'INR', label: 'Roupie indienne (INR)', symbol: '₹', after: false, xofRate: 7.1 },
+    { code: 'IDR', label: 'Roupie indonésienne (IDR)', symbol: 'Rp', after: false, xofRate: 0.038 },
+    { code: 'MUR', label: 'Roupie mauricienne (MUR)', symbol: 'MUR', after: true, xofRate: 13 },
+    { code: 'NPR', label: 'Roupie népalaise (NPR)', symbol: 'NPR', after: true, xofRate: 4.4 },
+    { code: 'PKR', label: 'Roupie pakistanaise (PKR)', symbol: 'PKR', after: true, xofRate: 2.15 },
+    { code: 'SCR', label: 'Roupie seychelloise (SCR)', symbol: 'SCR', after: true, xofRate: 43 },
+    { code: 'LKR', label: 'Roupie srilankaise (LKR)', symbol: 'LKR', after: true, xofRate: 2 },
+    { code: 'KGS', label: 'Som kirghize (KGS)', symbol: 'KGS', after: true, xofRate: 6.9 },
+    { code: 'UZS', label: 'Sum ouzbek (UZS)', symbol: 'UZS', after: true, xofRate: 0.047 },
+    { code: 'PEN', label: 'Sol péruvien (PEN)', symbol: 'S/', after: false, xofRate: 160 },
+    { code: 'TJS', label: 'Somoni tadjik (TJS)', symbol: 'TJS', after: true, xofRate: 55 },
+    { code: 'BDT', label: 'Taka bangladais (BDT)', symbol: '৳', after: false, xofRate: 5 },
+    { code: 'WST', label: 'Tala samoan (WST)', symbol: 'WS$', after: false, xofRate: 215 },
+    { code: 'KZT', label: 'Tenge kazakh (KZT)', symbol: '₸', after: true, xofRate: 1.2 },
+    { code: 'MNT', label: 'Tugrik mongol (MNT)', symbol: '₮', after: true, xofRate: 0.17 },
+    { code: 'VUV', label: 'Vatu vanuatais (VUV)', symbol: 'VT', after: true, xofRate: 5 },
+    { code: 'KRW', label: 'Won sud-coréen (KRW)', symbol: '₩', after: false, xofRate: 0.43 },
+    { code: 'JPY', label: 'Yen japonais (JPY)', symbol: '¥', after: false, xofRate: 3.95 },
+    { code: 'CNY', label: 'Yuan chinois (CNY)', symbol: '¥', after: false, xofRate: 83 },
+    { code: 'ILS', label: 'Nouveau shekel israélien (ILS)', symbol: '₪', after: false, xofRate: 164 },
+    { code: 'KES', label: 'Shilling kényan (KES)', symbol: 'KSh', after: true, xofRate: 4.65 },
+    { code: 'UGX', label: 'Shilling ougandais (UGX)', symbol: 'UGX', after: true, xofRate: 0.16 },
+    { code: 'SOS', label: 'Shilling somalien (SOS)', symbol: 'SOS', after: true, xofRate: 1.05 },
+    { code: 'TZS', label: 'Shilling tanzanien (TZS)', symbol: 'TZS', after: true, xofRate: 0.23 },
+    { code: 'PLN', label: 'Zloty polonais (PLN)', symbol: 'zł', after: true, xofRate: 152 }
+].sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+const COUNTRIES_CATALOG = [
+    { code: 'AF', name: 'Afghanistan', dial: '+93', currency: 'AFN', lang: 'en' },
+    { code: 'ZA', name: 'Afrique du Sud', dial: '+27', currency: 'ZAR', lang: 'en' },
+    { code: 'AL', name: 'Albanie', dial: '+355', currency: 'ALL', lang: 'en' },
+    { code: 'DZ', name: 'Algérie', dial: '+213', currency: 'DZD', lang: 'fr' },
+    { code: 'DE', name: 'Allemagne', dial: '+49', currency: 'EUR', lang: 'en' },
+    { code: 'AD', name: 'Andorre', dial: '+376', currency: 'EUR', lang: 'fr' },
+    { code: 'AO', name: 'Angola', dial: '+244', currency: 'AOA', lang: 'en' },
+    { code: 'AG', name: 'Antigua-et-Barbuda', dial: '+1-268', currency: 'XCD', lang: 'en' },
+    { code: 'SA', name: 'Arabie saoudite', dial: '+966', currency: 'SAR', lang: 'en' },
+    { code: 'AR', name: 'Argentine', dial: '+54', currency: 'ARS', lang: 'en' },
+    { code: 'AM', name: 'Arménie', dial: '+374', currency: 'AMD', lang: 'en' },
+    { code: 'AU', name: 'Australie', dial: '+61', currency: 'AUD', lang: 'en' },
+    { code: 'AT', name: 'Autriche', dial: '+43', currency: 'EUR', lang: 'en' },
+    { code: 'AZ', name: 'Azerbaïdjan', dial: '+994', currency: 'AZN', lang: 'en' },
+    { code: 'BS', name: 'Bahamas', dial: '+1-242', currency: 'BSD', lang: 'en' },
+    { code: 'BH', name: 'Bahreïn', dial: '+973', currency: 'BHD', lang: 'en' },
+    { code: 'BD', name: 'Bangladesh', dial: '+880', currency: 'BDT', lang: 'en' },
+    { code: 'BB', name: 'Barbade', dial: '+1-246', currency: 'BBD', lang: 'en' },
+    { code: 'BE', name: 'Belgique', dial: '+32', currency: 'EUR', lang: 'fr' },
+    { code: 'BZ', name: 'Belize', dial: '+501', currency: 'BZD', lang: 'en' },
+    { code: 'BJ', name: 'Bénin', dial: '+229', currency: 'XOF', lang: 'fr' },
+    { code: 'BT', name: 'Bhoutan', dial: '+975', currency: 'BTN', lang: 'en' },
+    { code: 'BY', name: 'Biélorussie', dial: '+375', currency: 'BYN', lang: 'en' },
+    { code: 'MM', name: 'Birmanie (Myanmar)', dial: '+95', currency: 'MMK', lang: 'en' },
+    { code: 'BO', name: 'Bolivie', dial: '+591', currency: 'BOB', lang: 'en' },
+    { code: 'BA', name: 'Bosnie-Herzégovine', dial: '+387', currency: 'BAM', lang: 'en' },
+    { code: 'BW', name: 'Botswana', dial: '+267', currency: 'BWP', lang: 'en' },
+    { code: 'BR', name: 'Brésil', dial: '+55', currency: 'BRL', lang: 'en' },
+    { code: 'BN', name: 'Brunei', dial: '+673', currency: 'BND', lang: 'en' },
+    { code: 'BG', name: 'Bulgarie', dial: '+359', currency: 'BGN', lang: 'en' },
+    { code: 'BF', name: 'Burkina Faso', dial: '+226', currency: 'XOF', lang: 'fr' },
+    { code: 'BI', name: 'Burundi', dial: '+257', currency: 'BIF', lang: 'fr' },
+    { code: 'KH', name: 'Cambodge', dial: '+855', currency: 'KHR', lang: 'en' },
+    { code: 'CM', name: 'Cameroun', dial: '+237', currency: 'XAF', lang: 'fr' },
+    { code: 'CA', name: 'Canada', dial: '+1', currency: 'CAD', lang: 'fr' },
+    { code: 'CV', name: 'Cap-Vert', dial: '+238', currency: 'CVE', lang: 'en' },
+    { code: 'CL', name: 'Chili', dial: '+56', currency: 'CLP', lang: 'en' },
+    { code: 'CN', name: 'Chine', dial: '+86', currency: 'CNY', lang: 'en' },
+    { code: 'CY', name: 'Chypre', dial: '+357', currency: 'EUR', lang: 'en' },
+    { code: 'CO', name: 'Colombie', dial: '+57', currency: 'COP', lang: 'en' },
+    { code: 'KM', name: 'Comores', dial: '+269', currency: 'KMF', lang: 'fr' },
+    { code: 'CG', name: 'Congo-Brazzaville', dial: '+242', currency: 'XAF', lang: 'fr' },
+    { code: 'CD', name: 'Congo-Kinshasa (RDC)', dial: '+243', currency: 'CDF', lang: 'fr' },
+    { code: 'KR', name: 'Corée du Sud', dial: '+82', currency: 'KRW', lang: 'en' },
+    { code: 'CR', name: 'Costa Rica', dial: '+506', currency: 'CRC', lang: 'en' },
+    { code: 'CI', name: 'Côte d\'Ivoire', dial: '+225', currency: 'XOF', lang: 'fr' },
+    { code: 'HR', name: 'Croatie', dial: '+385', currency: 'EUR', lang: 'en' },
+    { code: 'CU', name: 'Cuba', dial: '+53', currency: 'CUP', lang: 'en' },
+    { code: 'DK', name: 'Danemark', dial: '+45', currency: 'DKK', lang: 'en' },
+    { code: 'DJ', name: 'Djibouti', dial: '+253', currency: 'DJF', lang: 'fr' },
+    { code: 'DM', name: 'Dominique', dial: '+1-767', currency: 'XCD', lang: 'en' },
+    { code: 'EG', name: 'Égypte', dial: '+20', currency: 'EGP', lang: 'en' },
+    { code: 'AE', name: 'Émirats arabes unis', dial: '+971', currency: 'AED', lang: 'en' },
+    { code: 'EC', name: 'Équateur', dial: '+593', currency: 'USD', lang: 'en' },
+    { code: 'ER', name: 'Érythrée', dial: '+291', currency: 'ERN', lang: 'en' },
+    { code: 'ES', name: 'Espagne', dial: '+34', currency: 'EUR', lang: 'en' },
+    { code: 'EE', name: 'Estonie', dial: '+372', currency: 'EUR', lang: 'en' },
+    { code: 'SZ', name: 'Eswatini', dial: '+268', currency: 'SZL', lang: 'en' },
+    { code: 'US', name: 'États-Unis', dial: '+1', currency: 'USD', lang: 'en' },
+    { code: 'ET', name: 'Éthiopie', dial: '+251', currency: 'ETB', lang: 'en' },
+    { code: 'FJ', name: 'Fidji', dial: '+679', currency: 'FJD', lang: 'en' },
+    { code: 'FI', name: 'Finlande', dial: '+358', currency: 'EUR', lang: 'en' },
+    { code: 'FR', name: 'France', dial: '+33', currency: 'EUR', lang: 'fr' },
+    { code: 'GA', name: 'Gabon', dial: '+241', currency: 'XAF', lang: 'fr' },
+    { code: 'GM', name: 'Gambie', dial: '+220', currency: 'GMD', lang: 'en' },
+    { code: 'GE', name: 'Géorgie', dial: '+995', currency: 'GEL', lang: 'en' },
+    { code: 'GH', name: 'Ghana', dial: '+233', currency: 'GHS', lang: 'en' },
+    { code: 'GR', name: 'Grèce', dial: '+30', currency: 'EUR', lang: 'en' },
+    { code: 'GD', name: 'Grenade', dial: '+1-473', currency: 'XCD', lang: 'en' },
+    { code: 'GT', name: 'Guatemala', dial: '+502', currency: 'GTQ', lang: 'en' },
+    { code: 'GN', name: 'Guinée', dial: '+224', currency: 'GNF', lang: 'fr' },
+    { code: 'GQ', name: 'Guinée équatoriale', dial: '+240', currency: 'XAF', lang: 'fr' },
+    { code: 'GW', name: 'Guinée-Bissau', dial: '+245', currency: 'XOF', lang: 'fr' },
+    { code: 'GY', name: 'Guyana', dial: '+592', currency: 'GYD', lang: 'en' },
+    { code: 'HT', name: 'Haïti', dial: '+509', currency: 'HTG', lang: 'fr' },
+    { code: 'HN', name: 'Honduras', dial: '+504', currency: 'HNL', lang: 'en' },
+    { code: 'HU', name: 'Hongrie', dial: '+36', currency: 'HUF', lang: 'en' },
+    { code: 'IN', name: 'Inde', dial: '+91', currency: 'INR', lang: 'en' },
+    { code: 'ID', name: 'Indonésie', dial: '+62', currency: 'IDR', lang: 'en' },
+    { code: 'IQ', name: 'Irak', dial: '+964', currency: 'IQD', lang: 'en' },
+    { code: 'IR', name: 'Iran', dial: '+98', currency: 'IRR', lang: 'en' },
+    { code: 'IE', name: 'Irlande', dial: '+353', currency: 'EUR', lang: 'en' },
+    { code: 'IS', name: 'Islande', dial: '+354', currency: 'ISK', lang: 'en' },
+    { code: 'IL', name: 'Israël', dial: '+972', currency: 'ILS', lang: 'en' },
+    { code: 'IT', name: 'Italie', dial: '+39', currency: 'EUR', lang: 'en' },
+    { code: 'JM', name: 'Jamaïque', dial: '+1-876', currency: 'JMD', lang: 'en' },
+    { code: 'JP', name: 'Japon', dial: '+81', currency: 'JPY', lang: 'en' },
+    { code: 'JO', name: 'Jordanie', dial: '+962', currency: 'JOD', lang: 'en' },
+    { code: 'KZ', name: 'Kazakhstan', dial: '+7', currency: 'KZT', lang: 'en' },
+    { code: 'KE', name: 'Kenya', dial: '+254', currency: 'KES', lang: 'en' },
+    { code: 'KG', name: 'Kirghizistan', dial: '+996', currency: 'KGS', lang: 'en' },
+    { code: 'KW', name: 'Koweït', dial: '+965', currency: 'KWD', lang: 'en' },
+    { code: 'LA', name: 'Laos', dial: '+856', currency: 'LAK', lang: 'en' },
+    { code: 'LS', name: 'Lesotho', dial: '+266', currency: 'LSL', lang: 'en' },
+    { code: 'LV', name: 'Lettonie', dial: '+371', currency: 'EUR', lang: 'en' },
+    { code: 'LB', name: 'Liban', dial: '+961', currency: 'LBP', lang: 'fr' },
+    { code: 'LR', name: 'Libéria', dial: '+231', currency: 'LRD', lang: 'en' },
+    { code: 'LY', name: 'Libye', dial: '+218', currency: 'LYD', lang: 'en' },
+    { code: 'LI', name: 'Liechtenstein', dial: '+423', currency: 'CHF', lang: 'en' },
+    { code: 'LT', name: 'Lituanie', dial: '+370', currency: 'EUR', lang: 'en' },
+    { code: 'LU', name: 'Luxembourg', dial: '+352', currency: 'EUR', lang: 'fr' },
+    { code: 'MK', name: 'Macédoine du Nord', dial: '+389', currency: 'MKD', lang: 'en' },
+    { code: 'MG', name: 'Madagascar', dial: '+261', currency: 'MGA', lang: 'fr' },
+    { code: 'MY', name: 'Malaisie', dial: '+60', currency: 'MYR', lang: 'en' },
+    { code: 'MW', name: 'Malawi', dial: '+265', currency: 'MWK', lang: 'en' },
+    { code: 'MV', name: 'Maldives', dial: '+960', currency: 'MVR', lang: 'en' },
+    { code: 'ML', name: 'Mali', dial: '+223', currency: 'XOF', lang: 'fr' },
+    { code: 'MT', name: 'Malte', dial: '+356', currency: 'EUR', lang: 'en' },
+    { code: 'MA', name: 'Maroc', dial: '+212', currency: 'MAD', lang: 'fr' },
+    { code: 'MU', name: 'Maurice', dial: '+230', currency: 'MUR', lang: 'fr' },
+    { code: 'MR', name: 'Mauritanie', dial: '+222', currency: 'MRU', lang: 'fr' },
+    { code: 'MX', name: 'Mexique', dial: '+52', currency: 'MXN', lang: 'en' },
+    { code: 'MD', name: 'Moldavie', dial: '+373', currency: 'MDL', lang: 'en' },
+    { code: 'MC', name: 'Monaco', dial: '+377', currency: 'EUR', lang: 'fr' },
+    { code: 'MN', name: 'Mongolie', dial: '+976', currency: 'MNT', lang: 'en' },
+    { code: 'ME', name: 'Monténégro', dial: '+382', currency: 'EUR', lang: 'en' },
+    { code: 'MZ', name: 'Mozambique', dial: '+258', currency: 'MZN', lang: 'en' },
+    { code: 'NA', name: 'Namibie', dial: '+264', currency: 'NAD', lang: 'en' },
+    { code: 'NP', name: 'Népal', dial: '+977', currency: 'NPR', lang: 'en' },
+    { code: 'NI', name: 'Nicaragua', dial: '+505', currency: 'NIO', lang: 'en' },
+    { code: 'NE', name: 'Niger', dial: '+227', currency: 'XOF', lang: 'fr' },
+    { code: 'NG', name: 'Nigéria', dial: '+234', currency: 'NGN', lang: 'en' },
+    { code: 'NO', name: 'Norvège', dial: '+47', currency: 'NOK', lang: 'en' },
+    { code: 'NZ', name: 'Nouvelle-Zélande', dial: '+64', currency: 'NZD', lang: 'en' },
+    { code: 'OM', name: 'Oman', dial: '+968', currency: 'OMR', lang: 'en' },
+    { code: 'UG', name: 'Ouganda', dial: '+256', currency: 'UGX', lang: 'en' },
+    { code: 'UZ', name: 'Ouzbékistan', dial: '+998', currency: 'UZS', lang: 'en' },
+    { code: 'PK', name: 'Pakistan', dial: '+92', currency: 'PKR', lang: 'en' },
+    { code: 'PA', name: 'Panama', dial: '+507', currency: 'PAB', lang: 'en' },
+    { code: 'PG', name: 'Papouasie-Nouvelle-Guinée', dial: '+675', currency: 'PGK', lang: 'en' },
+    { code: 'PY', name: 'Paraguay', dial: '+595', currency: 'PYG', lang: 'en' },
+    { code: 'NL', name: 'Pays-Bas', dial: '+31', currency: 'EUR', lang: 'en' },
+    { code: 'PE', name: 'Pérou', dial: '+51', currency: 'PEN', lang: 'en' },
+    { code: 'PH', name: 'Philippines', dial: '+63', currency: 'PHP', lang: 'en' },
+    { code: 'PL', name: 'Pologne', dial: '+48', currency: 'PLN', lang: 'en' },
+    { code: 'PT', name: 'Portugal', dial: '+351', currency: 'EUR', lang: 'en' },
+    { code: 'QA', name: 'Qatar', dial: '+974', currency: 'QAR', lang: 'en' },
+    { code: 'CF', name: 'République centrafricaine', dial: '+236', currency: 'XAF', lang: 'fr' },
+    { code: 'DO', name: 'République dominicaine', dial: '+1-809', currency: 'DOP', lang: 'en' },
+    { code: 'CZ', name: 'République tchèque', dial: '+420', currency: 'CZK', lang: 'en' },
+    { code: 'RO', name: 'Roumanie', dial: '+40', currency: 'RON', lang: 'en' },
+    { code: 'GB', name: 'Royaume-Uni', dial: '+44', currency: 'GBP', lang: 'en' },
+    { code: 'RU', name: 'Russie', dial: '+7', currency: 'RUB', lang: 'en' },
+    { code: 'RW', name: 'Rwanda', dial: '+250', currency: 'RWF', lang: 'fr' },
+    { code: 'LC', name: 'Sainte-Lucie', dial: '+1-758', currency: 'XCD', lang: 'en' },
+    { code: 'SV', name: 'Salvador', dial: '+503', currency: 'USD', lang: 'en' },
+    { code: 'WS', name: 'Samoa', dial: '+685', currency: 'WST', lang: 'en' },
+    { code: 'SN', name: 'Sénégal', dial: '+221', currency: 'XOF', lang: 'fr' },
+    { code: 'RS', name: 'Serbie', dial: '+381', currency: 'RSD', lang: 'en' },
+    { code: 'SC', name: 'Seychelles', dial: '+248', currency: 'SCR', lang: 'fr' },
+    { code: 'SL', name: 'Sierra Leone', dial: '+232', currency: 'SLE', lang: 'en' },
+    { code: 'SG', name: 'Singapour', dial: '+65', currency: 'SGD', lang: 'en' },
+    { code: 'SK', name: 'Slovaquie', dial: '+421', currency: 'EUR', lang: 'en' },
+    { code: 'SI', name: 'Slovénie', dial: '+386', currency: 'EUR', lang: 'en' },
+    { code: 'SO', name: 'Somalie', dial: '+252', currency: 'SOS', lang: 'en' },
+    { code: 'SD', name: 'Soudan', dial: '+249', currency: 'SDG', lang: 'en' },
+    { code: 'SS', name: 'Soudan du Sud', dial: '+211', currency: 'SSP', lang: 'en' },
+    { code: 'LK', name: 'Sri Lanka', dial: '+94', currency: 'LKR', lang: 'en' },
+    { code: 'SE', name: 'Suède', dial: '+46', currency: 'SEK', lang: 'en' },
+    { code: 'CH', name: 'Suisse', dial: '+41', currency: 'CHF', lang: 'fr' },
+    { code: 'SR', name: 'Suriname', dial: '+597', currency: 'SRD', lang: 'en' },
+    { code: 'SY', name: 'Syrie', dial: '+963', currency: 'SYP', lang: 'en' },
+    { code: 'TJ', name: 'Tadjikistan', dial: '+992', currency: 'TJS', lang: 'en' },
+    { code: 'TW', name: 'Taïwan', dial: '+886', currency: 'TWD', lang: 'en' },
+    { code: 'TZ', name: 'Tanzanie', dial: '+255', currency: 'TZS', lang: 'en' },
+    { code: 'TD', name: 'Tchad', dial: '+235', currency: 'XAF', lang: 'fr' },
+    { code: 'TH', name: 'Thaïlande', dial: '+66', currency: 'THB', lang: 'en' },
+    { code: 'TG', name: 'Togo', dial: '+228', currency: 'XOF', lang: 'fr' },
+    { code: 'TO', name: 'Tonga', dial: '+676', currency: 'TOP', lang: 'en' },
+    { code: 'TT', name: 'Trinité-et-Tobago', dial: '+1-868', currency: 'TTD', lang: 'en' },
+    { code: 'TN', name: 'Tunisie', dial: '+216', currency: 'TND', lang: 'fr' },
+    { code: 'TM', name: 'Turkménistan', dial: '+993', currency: 'TMT', lang: 'en' },
+    { code: 'TR', name: 'Turquie', dial: '+90', currency: 'TRY', lang: 'en' },
+    { code: 'UA', name: 'Ukraine', dial: '+380', currency: 'UAH', lang: 'en' },
+    { code: 'UY', name: 'Uruguay', dial: '+598', currency: 'UYU', lang: 'en' },
+    { code: 'VU', name: 'Vanuatu', dial: '+678', currency: 'VUV', lang: 'fr' },
+    { code: 'VE', name: 'Venezuela', dial: '+58', currency: 'VES', lang: 'en' },
+    { code: 'VN', name: 'Viêt Nam', dial: '+84', currency: 'VND', lang: 'en' },
+    { code: 'YE', name: 'Yémen', dial: '+967', currency: 'YER', lang: 'en' },
+    { code: 'ZM', name: 'Zambie', dial: '+260', currency: 'ZMW', lang: 'en' },
+    { code: 'ZW', name: 'Zimbabwe', dial: '+263', currency: 'USD', lang: 'en' }
+].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+const XOF_PER_UNIT = Object.fromEntries(CURRENCIES_CATALOG.map(c => [c.code, c.xofRate]));
+const CURRENCY_LABELS = Object.fromEntries(CURRENCIES_CATALOG.map(c => [c.code, { symbol: c.symbol, after: c.after }]));
+function populateCountryAndCurrencySelects() {
+    const countrySel = document.getElementById('signupCountrySelect');
+    if (countrySel && countrySel.options.length <= 1) {
+        COUNTRIES_CATALOG.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.code;
+            opt.textContent = `${c.name} (${c.dial})`;
+            countrySel.appendChild(opt);
+        });
+    }
+    const currencySelectIds = ['signupCurrencySelect', 'pricingCurrencySelect', 'modalSubCurrencySelect'];
+    currencySelectIds.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel)
+            return;
+        const isSignup = id === 'signupCurrencySelect';
+        const currentVal = sel.value;
+        sel.innerHTML = '';
+        if (isSignup) {
+            const placeholderOpt = document.createElement('option');
+            placeholderOpt.value = '';
+            placeholderOpt.disabled = true;
+            placeholderOpt.selected = true;
+            placeholderOpt.textContent = '-- Sélectionnez votre devise --';
+            sel.appendChild(placeholderOpt);
+        }
+        CURRENCIES_CATALOG.forEach(curr => {
+            const opt = document.createElement('option');
+            opt.value = curr.code;
+            opt.textContent = curr.label;
+            sel.appendChild(opt);
+        });
+        if (currentVal && XOF_PER_UNIT[currentVal]) {
+            sel.value = currentVal;
+        }
+        else if (!isSignup) {
+            sel.value = state.currentUser?.preferredCurrency || 'XOF';
+        }
+    });
+}
+function applySignupCountryAdaptation(countryCode) {
+    const country = COUNTRIES_CATALOG.find(c => c.code === countryCode);
+    if (!country)
+        return;
+    const phoneInput = document.getElementById('signupPhone');
+    const bizInput = document.getElementById('signupBusinessName');
+    const fullNameInput = document.getElementById('signupFullName');
+    const descInput = document.getElementById('signupDescription');
+    const customActInput = document.getElementById('signupActivityCustom');
+    if (phoneInput) {
+        phoneInput.placeholder = `${country.dial} 00 00 00 00`;
+    }
+    if (fullNameInput) {
+        fullNameInput.placeholder = 'Ex: Alan Smile';
+    }
+    if (country.lang === 'en') {
+        if (bizInput)
+            bizInput.placeholder = 'Ex: Elegance Studio';
+        if (descInput)
+            descInput.placeholder = 'Ex: Hair care, styling, and scheduled appointments...';
+        if (customActInput)
+            customActInput.placeholder = 'Ex: Photo studio, Nail bar, Tailoring...';
+    }
+    else {
+        if (bizInput)
+            bizInput.placeholder = 'Ex: Salon Élégance';
+        if (descInput)
+            descInput.placeholder = 'Ex: Soins capillaires, coiffures hommes et femmes, rendez-vous sur créneaux réservés...';
+        if (customActInput)
+            customActInput.placeholder = 'Ex: Studio photo, Tatouage, Atelier couture...';
+    }
+    // Adapter automatiquement la devise par défaut à l'étape 3 (tout en permettant de la modifier)
+    const signupCurrSel = document.getElementById('signupCurrencySelect');
+    const signupGridWrap = document.getElementById('signupPricingGridWrapper');
+    const btnSignupSubmit = document.getElementById('btnSignupSubmit');
+    if (signupCurrSel && XOF_PER_UNIT[country.currency]) {
+        signupCurrSel.value = country.currency;
+        updateSignupPricingCurrency(country.currency);
+        if (signupGridWrap)
+            signupGridWrap.style.display = 'block';
+        if (btnSignupSubmit)
+            btnSignupSubmit.disabled = false;
+    }
+}
 function formatCeilingPriceForCurrency(xofAmount, currency) {
     const rate = XOF_PER_UNIT[currency] || 1;
     const val = Math.ceil(xofAmount / rate);
@@ -5098,6 +5494,14 @@ function initSignupStepper() {
     document.getElementById('btnSignupBack2')?.addEventListener('click', () => {
         goToStep(1);
     });
+    // Peupler la liste des pays (A-Z) et toutes les devises (A-Z)
+    populateCountryAndCurrencySelects();
+    const signupCountrySel = document.getElementById('signupCountrySelect');
+    signupCountrySel?.addEventListener('change', () => {
+        if (signupCountrySel.value) {
+            applySignupCountryAdaptation(signupCountrySel.value);
+        }
+    });
     // Gestion du secteur d'activité "Autre"
     const selectActivity = document.getElementById('signupActivityType');
     const customActivityWrapper = document.getElementById('signupActivityCustomWrapper');
@@ -5159,12 +5563,17 @@ function initSignupStepper() {
     });
     // Étape 2 -> Étape 3
     document.getElementById('btnSignupNext2')?.addEventListener('click', () => {
+        const countryCode = document.getElementById('signupCountrySelect')?.value || '';
         const actType = selectActivity?.value || '';
         const actCustom = document.getElementById('signupActivityCustom')?.value.trim();
         const finalActivity = actType === 'Autre' ? actCustom : actType;
         const bizName = document.getElementById('signupBusinessName')?.value.trim();
         const fullName = document.getElementById('signupFullName')?.value.trim();
         const phone = document.getElementById('signupPhone')?.value.trim();
+        if (!countryCode) {
+            setAuthAlert("Veuillez sélectionner votre pays.", 'error');
+            return;
+        }
         if (!finalActivity) {
             setAuthAlert("Veuillez sélectionner ou préciser votre secteur d'activité.", 'error');
             return;
