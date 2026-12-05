@@ -197,6 +197,31 @@ html, body {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
+#authContainer .auth-tab-btn:active,
+#authContainer .btn-primary:active:not(:disabled),
+#authContainer .btn-subtle:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@keyframes authClickPulse {
+  0% {
+    transform: scale(0.97);
+    box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.35);
+  }
+  55% {
+    transform: scale(1.015);
+    box-shadow: 0 0 0 7px rgba(2, 132, 199, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(2, 132, 199, 0);
+  }
+}
+
+#authContainer .is-pulsing {
+  animation: authClickPulse 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .auth-alert {
   padding: 10px 14px;
   border-radius: var(--radius-sm);

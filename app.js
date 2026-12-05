@@ -5405,6 +5405,16 @@ function exportAppointmentsCsv(list, filenamePrefix = 'creno-rendez-vous') {
 // 16. ÉVÉNEMENTS GLOBAUX & INITIALISATION
 // ==============================================================================
 function bindEvents() {
+    // Légère pulsation tactile au clic sur les boutons/onglets d'authentification
+    document.getElementById('authContainer')?.addEventListener('click', (e) => {
+        const target = e.target?.closest('.auth-tab-btn, .btn-primary, .btn-subtle');
+        if (!target || target.disabled)
+            return;
+        target.classList.remove('is-pulsing');
+        void target.offsetWidth;
+        target.classList.add('is-pulsing');
+        setTimeout(() => target.classList.remove('is-pulsing'), 420);
+    });
     // Onglets Auth (Connexion / Inscription)
     const tabLogin = document.getElementById('tabBtnLogin');
     const tabSignup = document.getElementById('tabBtnSignup');

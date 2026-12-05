@@ -5875,6 +5875,16 @@ function exportAppointmentsCsv(list: Appointment[], filenamePrefix: string = 'cr
 // ==============================================================================
 
 function bindEvents(): void {
+  // Légère pulsation tactile au clic sur les boutons/onglets d'authentification
+  document.getElementById('authContainer')?.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement | null)?.closest('.auth-tab-btn, .btn-primary, .btn-subtle') as HTMLElement | null;
+    if (!target || (target as HTMLButtonElement).disabled) return;
+    target.classList.remove('is-pulsing');
+    void target.offsetWidth;
+    target.classList.add('is-pulsing');
+    setTimeout(() => target.classList.remove('is-pulsing'), 420);
+  });
+
   // Onglets Auth (Connexion / Inscription)
   const tabLogin = document.getElementById('tabBtnLogin');
   const tabSignup = document.getElementById('tabBtnSignup');
