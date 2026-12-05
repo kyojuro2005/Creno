@@ -293,15 +293,21 @@ async function loadSupabaseData() {
             const now = new Date();
             const diffMs = trialEndsAtDate.getTime() - now.getTime();
             const remainingDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-            const isSuspended = profile.status === 'suspendu' || profile.subscription_status === 'suspendu';
-            const isPaid = profile.subscription_status === 'actif' || profile.subscription_status === 'active' || profile.subscription_status === 'mensuel_10k' || profile.subscription_status === 'trimestriel_25k' || profile.subscription_status === 'annuel_80k';
-            if (isSuspended) {
+            const computedSub = computeSubscriptionState({
+                subscriptionStatus: profile.subscription_status,
+                accountStatus: profile.status,
+                subscriptionPlan: profile.subscription_plan,
+                subscriptionEndsAt: profile.subscription_ends_at,
+                trialEndsAt: trialEndsAtDate.toISOString(),
+                createdAt: profile.created_at
+            });
+            if (computedSub.phase === 'suspended') {
                 state.currentUser.subscriptionStatus = 'suspendu';
             }
-            else if (isPaid) {
+            else if (computedSub.phase === 'paid_active' || computedSub.phase === 'grace_period') {
                 state.currentUser.subscriptionStatus = 'actif';
             }
-            else if (remainingDays <= 0) {
+            else if (computedSub.phase === 'expired_locked') {
                 state.currentUser.subscriptionStatus = 'expire';
                 if (profile.subscription_status !== 'expire') {
                     await supabaseClient.from('profiles').update({ subscription_status: 'expire' }).eq('id', state.currentUser.id);
@@ -309,10 +315,9 @@ async function loadSupabaseData() {
             }
             else {
                 state.currentUser.subscriptionStatus = 'trial';
-                if (remainingDays <= 5) {
-                    await checkAndSendTrialExpiringNotification(remainingDays, trialEndsAtDate);
-                }
             }
+            await checkAndSendSubscriptionReminders(computedSub, trialEndsAtDate);
+            applyAccountLockoutUI();
         }
         // 2. Configuration de réservation
         const { data: config } = await supabaseClient
@@ -654,14 +659,21 @@ function renderWorkspaceHeader() {
     }
     const planBadgeEl = document.getElementById('sidebarPlanBadge');
     if (planBadgeEl && state.currentUser) {
-        const subStatus = state.currentUser.subscriptionStatus;
-        const isPaid = subStatus === 'actif' || subStatus === 'active';
-        if (subStatus === 'suspendu') {
+        const sub = computeSubscriptionState(state.currentUser);
+        if (sub.phase === 'suspended') {
             planBadgeEl.className = 'brand-plan-pill expired';
             planBadgeEl.textContent = 'Compte bloqué';
         }
-        else if (isPaid) {
-            planBadgeEl.className = 'brand-plan-pill active';
+        else if (sub.phase === 'expired_locked') {
+            planBadgeEl.className = 'brand-plan-pill expired';
+            planBadgeEl.textContent = sub.isPaidPlan ? 'Abonnement expiré' : 'Essai expiré (0 j)';
+        }
+        else if (sub.phase === 'grace_period') {
+            planBadgeEl.className = 'brand-plan-pill warning';
+            planBadgeEl.textContent = `Sursis · ${sub.graceDaysRemaining} j`;
+        }
+        else if (sub.phase === 'paid_active') {
+            planBadgeEl.className = sub.daysRemaining <= 7 ? 'brand-plan-pill warning' : 'brand-plan-pill active';
             const planCode = state.currentUser.subscriptionPlan;
             let shortName = 'Abonné';
             if (planCode === 'mensuel_10k')
@@ -670,24 +682,13 @@ function renderWorkspaceHeader() {
                 shortName = 'Trimestriel';
             else if (planCode === 'annuel_80k')
                 shortName = 'Annuel';
-            if (state.currentUser.subscriptionEndsAt) {
-                const daysLeft = Math.max(0, Math.ceil((new Date(state.currentUser.subscriptionEndsAt).getTime() - Date.now()) / (1000 * 3600 * 24)));
-                planBadgeEl.textContent = `${shortName} · ${daysLeft} j`;
-            }
-            else {
-                planBadgeEl.textContent = shortName;
-            }
+            planBadgeEl.textContent = state.currentUser.subscriptionEndsAt
+                ? `${shortName} · ${sub.daysRemaining} j`
+                : shortName;
         }
         else {
-            const remaining = Math.max(0, getTrialRemainingDays());
-            if (subStatus === 'expire' || remaining <= 0) {
-                planBadgeEl.className = 'brand-plan-pill expired';
-                planBadgeEl.textContent = 'Essai expiré (0 j)';
-            }
-            else {
-                planBadgeEl.className = remaining <= 5 ? 'brand-plan-pill warning' : 'brand-plan-pill';
-                planBadgeEl.textContent = `Gratuit · ${remaining} j`;
-            }
+            planBadgeEl.className = sub.daysRemaining <= 5 ? 'brand-plan-pill warning' : 'brand-plan-pill';
+            planBadgeEl.textContent = `Gratuit · ${sub.daysRemaining} j`;
         }
     }
     const userEmailEl = document.getElementById('userEmailDisplay');
@@ -720,6 +721,69 @@ function getSubscriptionPlanLabel(plan) {
             return 'Essai Découverte (14 jours)';
     }
 }
+function getGraceMetaForPlan(plan) {
+    if (plan === 'mensuel_10k')
+        return { graceDays: 2, graceLabel: '2 jours', planName: 'mensuel' };
+    if (plan === 'trimestriel_25k')
+        return { graceDays: 7, graceLabel: '1 semaine', planName: 'trimestriel' };
+    if (plan === 'annuel_80k')
+        return { graceDays: 14, graceLabel: '2 semaines', planName: 'annuel' };
+    return { graceDays: 0, graceLabel: '', planName: 'essai' };
+}
+function computeSubscriptionState(info) {
+    const DAY_MS = 1000 * 60 * 60 * 24;
+    const nowMs = Date.now();
+    const isSuspended = info.accountStatus === 'suspendu' || info.subscriptionStatus === 'suspendu';
+    const plan = info.subscriptionPlan || 'trial_14d';
+    const { graceDays, graceLabel, planName } = getGraceMetaForPlan(plan);
+    const isPaidPlan = plan === 'mensuel_10k' || plan === 'trimestriel_25k' || plan === 'annuel_80k' ||
+        info.subscriptionStatus === 'actif' || info.subscriptionStatus === 'active' ||
+        info.subscriptionStatus === 'mensuel_10k' || info.subscriptionStatus === 'trimestriel_25k' || info.subscriptionStatus === 'annuel_80k';
+    if (isSuspended) {
+        return { phase: 'suspended', isLocked: true, isPaidPlan, daysRemaining: 0, graceTotalDays: graceDays, graceDaysRemaining: 0, graceLabel, planName };
+    }
+    if (isPaidPlan) {
+        if (!info.subscriptionEndsAt) {
+            return { phase: 'paid_active', isLocked: false, isPaidPlan: true, daysRemaining: 30, graceTotalDays: graceDays, graceDaysRemaining: 0, graceLabel, planName };
+        }
+        const endMs = new Date(info.subscriptionEndsAt).getTime();
+        const diffMs = endMs - nowMs;
+        if (diffMs > 0) {
+            const daysRemaining = Math.ceil(diffMs / DAY_MS);
+            return { phase: 'paid_active', isLocked: false, isPaidPlan: true, daysRemaining, graceTotalDays: graceDays, graceDaysRemaining: 0, graceLabel, planName };
+        }
+        const graceEndMs = endMs + graceDays * DAY_MS;
+        const graceDiffMs = graceEndMs - nowMs;
+        if (graceDays > 0 && graceDiffMs > 0) {
+            const graceDaysRemaining = Math.ceil(graceDiffMs / DAY_MS);
+            return { phase: 'grace_period', isLocked: false, isPaidPlan: true, daysRemaining: 0, graceTotalDays: graceDays, graceDaysRemaining, graceLabel, planName };
+        }
+        return { phase: 'expired_locked', isLocked: true, isPaidPlan: true, daysRemaining: 0, graceTotalDays: graceDays, graceDaysRemaining: 0, graceLabel, planName };
+    }
+    const createdMs = info.createdAt ? new Date(info.createdAt).getTime() : nowMs;
+    const trialEndMs = info.trialEndsAt ? new Date(info.trialEndsAt).getTime() : (createdMs + 14 * DAY_MS);
+    const trialDays = Math.ceil((trialEndMs - nowMs) / DAY_MS);
+    if (info.subscriptionStatus === 'expire' || trialDays <= 0) {
+        return { phase: 'expired_locked', isLocked: true, isPaidPlan: false, daysRemaining: 0, graceTotalDays: 0, graceDaysRemaining: 0, graceLabel: '', planName: 'essai' };
+    }
+    return { phase: 'trial_active', isLocked: false, isPaidPlan: false, daysRemaining: trialDays, graceTotalDays: 0, graceDaysRemaining: 0, graceLabel: '', planName: 'essai' };
+}
+function isAccountLocked() {
+    if (!state.currentUser || isMasterAdmin())
+        return false;
+    return computeSubscriptionState(state.currentUser).isLocked;
+}
+function applyAccountLockoutUI() {
+    const locked = isAccountLocked();
+    document.body.classList.toggle('creno-account-locked', locked);
+}
+function guardUnlockedAction() {
+    if (!isAccountLocked())
+        return true;
+    showToast('Activez votre abonnement pour débloquer cette fonctionnalité.');
+    openSubscriptionModal();
+    return false;
+}
 function getTrialRemainingDays() {
     if (!state.currentUser?.trialEndsAt)
         return 14;
@@ -728,19 +792,15 @@ function getTrialRemainingDays() {
     const diffMs = trialEnd.getTime() - now.getTime();
     return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
-async function checkAndSendTrialExpiringNotification(remainingDays, trialEndDate) {
+async function pushSystemNotification(title, message, dedupKey) {
     if (!state.currentUser)
         return;
-    const notifTitle = `Période d'essai : plus que ${remainingDays} jour${remainingDays > 1 ? 's' : ''}`;
-    // Dédoublonnage : ne pas répéter la notification si déjà présente
-    const alreadyNotified = state.notifications.some(n => n.title.includes("Période d'essai"));
-    if (alreadyNotified)
+    if (state.notifications.some(n => n.title === title || (dedupKey && n.title.includes(dedupKey))))
         return;
-    const dateEndFormatted = formatDisplayDate(trialEndDate.toISOString().split('T')[0]);
     const notifItem = {
         id: generateUuid(),
-        title: notifTitle,
-        message: `Votre essai gratuit se termine le ${dateEndFormatted}. Choisissez votre formule d'abonnement dès maintenant pour conserver vos réservations et vos accès actifs.`,
+        title,
+        message,
         createdAt: new Date().toISOString(),
         isRead: false
     };
@@ -758,22 +818,50 @@ async function checkAndSendTrialExpiringNotification(remainingDays, trialEndDate
                     is_read: false
                 }]);
         }
-        catch (e) { }
+        catch { }
+    }
+}
+async function checkAndSendSubscriptionReminders(sub, trialEndDate) {
+    if (!state.currentUser)
+        return;
+    const plan = state.currentUser.subscriptionPlan || 'trial_14d';
+    if (sub.phase === 'trial_active' && sub.daysRemaining <= 5) {
+        const dateEndFormatted = formatDisplayDate(trialEndDate.toISOString().split('T')[0]);
+        await pushSystemNotification(`Période d'essai : plus que ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''}`, `Votre essai gratuit se termine le ${dateEndFormatted}. Activez votre abonnement dès maintenant pour éviter toute interruption.`, "Période d'essai");
+        return;
+    }
+    if (sub.phase === 'paid_active') {
+        if (plan === 'mensuel_10k' && sub.daysRemaining <= 5) {
+            await pushSystemNotification(`Abonnement mensuel : plus que ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''}`, `Il vous reste ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''} avant la fin de votre abonnement mensuel. Pensez à le renouveler.`, 'Abonnement mensuel : plus que');
+        }
+        else if (plan === 'trimestriel_25k' && sub.daysRemaining <= 7) {
+            await pushSystemNotification(`Abonnement trimestriel : plus qu'une semaine`, `Il vous reste ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''} avant la fin de votre abonnement trimestriel. Pensez à le renouveler.`, 'Abonnement trimestriel : plus qu');
+        }
+        else if (plan === 'annuel_80k') {
+            if (sub.daysRemaining <= 7) {
+                await pushSystemNotification(`Abonnement annuel : plus qu'une semaine`, `Il vous reste ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''} avant la fin de votre abonnement annuel.`, 'Abonnement annuel : plus qu\'une semaine');
+            }
+            else if (sub.daysRemaining <= 30) {
+                await pushSystemNotification(`Abonnement annuel : plus qu'un mois`, `Il vous reste ${sub.daysRemaining} jours avant la fin de votre abonnement annuel. Pensez à préparer votre renouvellement.`, 'Abonnement annuel : plus qu\'un mois');
+            }
+        }
+        return;
+    }
+    if (sub.phase === 'grace_period') {
+        await pushSystemNotification(`Abonnement ${sub.planName} expiré : ${sub.graceLabel} de sursis`, `Votre abonnement ${sub.planName} est terminé, mais vous bénéficiez de ${sub.graceLabel} de sursis (encore ${sub.graceDaysRemaining} jour${sub.graceDaysRemaining > 1 ? 's' : ''}) pour profiter encore de Créno avant de renouveler votre abonnement.`, `Abonnement ${sub.planName} expiré`);
     }
 }
 function renderSubscriptionBanner() {
     const banner = document.getElementById('subscriptionGlobalBanner');
+    applyAccountLockoutUI();
     if (!banner)
         return;
     if (!state.currentUser) {
         banner.style.display = 'none';
         return;
     }
-    const isSuspended = state.currentUser.subscriptionStatus === 'suspendu' || state.currentUser.accountStatus === 'suspendu';
-    const isPaid = state.currentUser.subscriptionStatus === 'actif' || state.currentUser.subscriptionStatus === 'active';
-    const remaining = getTrialRemainingDays();
-    const isExpired = state.currentUser.subscriptionStatus === 'expire' || (!isPaid && remaining <= 0);
-    if (isSuspended) {
+    const sub = computeSubscriptionState(state.currentUser);
+    if (sub.phase === 'suspended') {
         banner.className = 'subscription-alert-bar danger';
         banner.innerHTML = `
       <div class="subscription-alert-bar-inner">
@@ -784,13 +872,13 @@ function renderSubscriptionBanner() {
         </svg>
         <div>
           <strong>Compte suspendu : votre établissement a été bloqué par l'administration.</strong>
-          <span style="margin-left: 6px; font-size: 12px;">Plus aucun rendez-vous ne peut être enregistré pour le moment.</span>
+          <span style="margin-left: 6px; font-size: 12px;">Vos données restent consultables en lecture seule.</span>
         </div>
       </div>
     `;
         banner.style.display = 'flex';
     }
-    else if (isExpired) {
+    else if (sub.phase === 'expired_locked') {
         state.currentUser.subscriptionStatus = 'expire';
         banner.className = 'subscription-alert-bar danger';
         banner.innerHTML = `
@@ -801,16 +889,16 @@ function renderSubscriptionBanner() {
           <line x1="12" y1="16" x2="12.01" y2="16"></line>
         </svg>
         <div>
-          <strong>Période d'essai terminée : vos réservations en ligne sont suspendues.</strong>
-          <span style="margin-left: 6px; font-size: 12px;">Activez une formule d'abonnement pour réactiver instantanément votre établissement.</span>
+          <strong>${sub.isPaidPlan ? 'Abonnement expiré' : 'Période d\'essai terminée'} : mode lecture seule activé.</strong>
+          <span style="margin-left: 6px; font-size: 12px;">La création de liens et de rendez-vous est désactivée. Activez votre abonnement pour tout réactiver.</span>
         </div>
       </div>
-      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeNow">Activer mon abonnement</button>
+      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeNow">Activer votre abonnement</button>
     `;
         banner.style.display = 'flex';
         document.getElementById('btnBannerSubscribeNow')?.addEventListener('click', openSubscriptionModal);
     }
-    else if (!isPaid && remaining <= 5 && remaining > 0) {
+    else if (sub.phase === 'grace_period') {
         banner.className = 'subscription-alert-bar warning';
         banner.innerHTML = `
       <div class="subscription-alert-bar-inner">
@@ -820,11 +908,51 @@ function renderSubscriptionBanner() {
           <line x1="12" y1="17" x2="12.01" y2="17"></line>
         </svg>
         <div>
-          <strong>Période d'essai Créno : plus que ${remaining} jour${remaining > 1 ? 's' : ''} d'essai gratuit.</strong>
+          <strong>Abonnement ${sub.planName} expiré : vous avez ${sub.graceLabel} de sursis (${sub.graceDaysRemaining} j restant${sub.graceDaysRemaining > 1 ? 's' : ''}).</strong>
+          <span style="margin-left: 6px; font-size: 12px;">Profitez encore de Créno avant de renouveler votre abonnement.</span>
+        </div>
+      </div>
+      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeWarning">Renouveler mon abonnement</button>
+    `;
+        banner.style.display = 'flex';
+        document.getElementById('btnBannerSubscribeWarning')?.addEventListener('click', openSubscriptionModal);
+    }
+    else if (sub.phase === 'paid_active' && ((state.currentUser.subscriptionPlan === 'mensuel_10k' && sub.daysRemaining <= 5) ||
+        (state.currentUser.subscriptionPlan === 'trimestriel_25k' && sub.daysRemaining <= 7) ||
+        (state.currentUser.subscriptionPlan === 'annuel_80k' && sub.daysRemaining <= 30))) {
+        banner.className = 'subscription-alert-bar warning';
+        banner.innerHTML = `
+      <div class="subscription-alert-bar-inner">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <div>
+          <strong>Votre abonnement ${sub.planName} expire dans ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''}.</strong>
+          <span style="margin-left: 6px; font-size: 12px;">Renouvelez dès maintenant pour éviter toute interruption.</span>
+        </div>
+      </div>
+      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeWarning">Renouveler</button>
+    `;
+        banner.style.display = 'flex';
+        document.getElementById('btnBannerSubscribeWarning')?.addEventListener('click', openSubscriptionModal);
+    }
+    else if (sub.phase === 'trial_active' && sub.daysRemaining <= 5) {
+        banner.className = 'subscription-alert-bar warning';
+        banner.innerHTML = `
+      <div class="subscription-alert-bar-inner">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <div>
+          <strong>Période d'essai Créno : plus que ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''} d'essai gratuit.</strong>
           <span style="margin-left: 6px; font-size: 12px;">Souscrivez dès maintenant pour éviter toute interruption de vos rendez-vous.</span>
         </div>
       </div>
-      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeWarning">Choisir une formule</button>
+      <button type="button" class="btn-primary btn-mini" id="btnBannerSubscribeWarning">Activer votre abonnement</button>
     `;
         banner.style.display = 'flex';
         document.getElementById('btnBannerSubscribeWarning')?.addEventListener('click', openSubscriptionModal);
@@ -854,35 +982,37 @@ function renderPricingView() {
         currencySel.value = prefCurr;
     }
     updatePricingDisplayCurrency(currencySel ? currencySel.value : prefCurr);
-    const isPaid = state.currentUser.subscriptionStatus === 'actif' || state.currentUser.subscriptionStatus === 'active';
-    const isSuspended = state.currentUser.subscriptionStatus === 'suspendu' || state.currentUser.accountStatus === 'suspendu';
-    const remaining = getTrialRemainingDays();
-    const isExpired = state.currentUser.subscriptionStatus === 'expire' || (!isPaid && remaining <= 0);
+    const sub = computeSubscriptionState(state.currentUser);
     if (labelEl)
         labelEl.textContent = getSubscriptionPlanLabel(state.currentUser.subscriptionPlan);
     const mobileSettingsPlanText = document.getElementById('mobileSettingsPlanText');
     if (mobileSettingsPlanText)
         mobileSettingsPlanText.textContent = getSubscriptionPlanLabel(state.currentUser.subscriptionPlan);
     if (badgeEl && descEl) {
-        if (isSuspended) {
+        if (sub.phase === 'suspended') {
             badgeEl.className = 'subscription-account-badge expired';
             badgeEl.textContent = 'Suspendu';
             descEl.textContent = "Votre compte est actuellement suspendu par l'administration.";
         }
-        else if (isPaid) {
+        else if (sub.phase === 'grace_period') {
+            badgeEl.className = 'subscription-account-badge trial';
+            badgeEl.textContent = `Sursis (${sub.graceDaysRemaining} j)`;
+            descEl.textContent = `Votre abonnement ${sub.planName} est expiré. Vous disposez de ${sub.graceLabel} de sursis (encore ${sub.graceDaysRemaining} jour${sub.graceDaysRemaining > 1 ? 's' : ''}) pour renouveler avant blocage.`;
+        }
+        else if (sub.phase === 'paid_active') {
             badgeEl.className = 'subscription-account-badge active';
             badgeEl.textContent = 'Abonnement Actif';
             descEl.textContent = 'Votre abonnement est actif. Vos clients peuvent réserver à tout moment.';
         }
-        else if (isExpired) {
+        else if (sub.phase === 'expired_locked') {
             badgeEl.className = 'subscription-account-badge expired';
-            badgeEl.textContent = 'Essai Expiré';
-            descEl.textContent = 'Votre essai gratuit de 14 jours est terminé. Souscrivez à une formule payante pour réactiver vos réservations.';
+            badgeEl.textContent = sub.isPaidPlan ? 'Abonnement Expiré' : 'Essai Expiré';
+            descEl.textContent = 'Votre accès est en lecture seule. Activez votre abonnement ci-dessous pour réactiver immédiatement votre établissement et vos liens clients.';
         }
         else {
             badgeEl.className = 'subscription-account-badge trial';
-            badgeEl.textContent = `Essai (${remaining} j)`;
-            descEl.textContent = `Il vous reste ${remaining} jour${remaining > 1 ? 's' : ''} sur votre essai gratuit.`;
+            badgeEl.textContent = `Essai (${sub.daysRemaining} j)`;
+            descEl.textContent = `Il vous reste ${sub.daysRemaining} jour${sub.daysRemaining > 1 ? 's' : ''} sur votre essai gratuit.`;
         }
     }
 }
@@ -1230,6 +1360,19 @@ function populateCountryAndCurrencySelects() {
             countrySel.appendChild(opt);
         });
     }
+    const dialList = document.getElementById('crenoDialCodesList');
+    if (dialList && dialList.children.length === 0) {
+        const seenDials = new Set();
+        COUNTRIES_CATALOG.forEach(c => {
+            if (!seenDials.has(c.dial)) {
+                seenDials.add(c.dial);
+                const opt = document.createElement('option');
+                opt.value = c.dial;
+                opt.label = `${c.name} (${c.dial})`;
+                dialList.appendChild(opt);
+            }
+        });
+    }
     const currencySelectIds = ['signupCurrencySelect', 'pricingCurrencySelect', 'modalSubCurrencySelect'];
     currencySelectIds.forEach(id => {
         const sel = document.getElementById(id);
@@ -1260,17 +1403,81 @@ function populateCountryAndCurrencySelects() {
         }
     });
 }
+const SORTED_DIAL_CODES = Array.from(new Set(COUNTRIES_CATALOG.map(c => c.dial))).sort((a, b) => b.length - a.length);
+function extractDialCodeFromPhone(rawPhone) {
+    const cleaned = (rawPhone || '').trim();
+    if (!cleaned)
+        return { dial: '', local: '' };
+    if (cleaned.startsWith('+')) {
+        for (const d of SORTED_DIAL_CODES) {
+            if (cleaned === d)
+                return { dial: d, local: '' };
+            if (cleaned.startsWith(d + ' ') || cleaned.startsWith(d + '-') || cleaned.startsWith(d)) {
+                const rest = cleaned.slice(d.length).replace(/^[\s-]+/, '');
+                return { dial: d, local: rest };
+            }
+        }
+        const generic = cleaned.match(/^(\+\d{1,4}(?:-\d{1,4})?)[\s-]*(.*)$/);
+        if (generic) {
+            return { dial: generic[1], local: generic[2].trim() };
+        }
+    }
+    return { dial: '', local: cleaned };
+}
+function getCombinedPhoneValue(dialInputId, phoneInputId) {
+    const dialRaw = document.getElementById(dialInputId)?.value.trim() || '';
+    const numRaw = document.getElementById(phoneInputId)?.value.trim() || '';
+    if (!numRaw)
+        return '';
+    if (numRaw.startsWith('+'))
+        return numRaw;
+    if (!dialRaw)
+        return numRaw;
+    const normalizedDial = dialRaw.startsWith('+') ? dialRaw : `+${dialRaw}`;
+    return `${normalizedDial} ${numRaw}`.trim();
+}
+function setSplitPhoneValue(dialInputId, phoneInputId, fullPhone, fallbackDial = '') {
+    const dialEl = document.getElementById(dialInputId);
+    const phoneEl = document.getElementById(phoneInputId);
+    const activeEl = document.activeElement;
+    const parsed = extractDialCodeFromPhone(fullPhone);
+    if (dialEl && dialEl !== activeEl) {
+        dialEl.value = parsed.dial || fallbackDial;
+    }
+    if (phoneEl && phoneEl !== activeEl) {
+        phoneEl.value = parsed.local;
+    }
+}
+function getActiveProDialFallback() {
+    const fromCfg = extractDialCodeFromPhone(state.bookingConfig.phoneContact || '').dial;
+    if (fromCfg)
+        return fromCfg;
+    const prefCurr = state.currentUser?.preferredCurrency;
+    if (prefCurr) {
+        const match = COUNTRIES_CATALOG.find(c => c.currency === prefCurr);
+        if (match)
+            return match.dial;
+    }
+    return '';
+}
+function getActiveClientDialFallback() {
+    return extractDialCodeFromPhone(clientState.bookingConfig.phoneContact || '').dial || '';
+}
 function applySignupCountryAdaptation(countryCode) {
     const country = COUNTRIES_CATALOG.find(c => c.code === countryCode);
     if (!country)
         return;
+    const dialInput = document.getElementById('signupPhoneDial');
     const phoneInput = document.getElementById('signupPhone');
     const bizInput = document.getElementById('signupBusinessName');
     const fullNameInput = document.getElementById('signupFullName');
     const descInput = document.getElementById('signupDescription');
     const customActInput = document.getElementById('signupActivityCustom');
+    if (dialInput) {
+        dialInput.value = country.dial;
+    }
     if (phoneInput) {
-        phoneInput.placeholder = `${country.dial} 00 00 00 00`;
+        phoneInput.placeholder = '00 00 00 00';
     }
     if (fullNameInput) {
         fullNameInput.placeholder = 'Ex: Alan Smile';
@@ -2088,6 +2295,8 @@ function bindCollaboratorsButtons() {
     bindAppointmentsTableButtons();
 }
 function openCollaboratorModal(collabId) {
+    if (!guardUnlockedAction())
+        return;
     const modal = document.getElementById('modalCollaborator');
     const title = document.getElementById('modalCollaboratorTitle');
     const inputId = document.getElementById('collabEditId');
@@ -2112,7 +2321,7 @@ function openCollaboratorModal(collabId) {
         if (inputRole)
             inputRole.value = c.role;
         if (inputPhone)
-            inputPhone.value = c.phone || '';
+            setSplitPhoneValue('collabPhoneDial', 'collabPhone', c.phone || '', getActiveProDialFallback());
         if (inputPin)
             inputPin.value = c.pinCode || '1234';
         if (inputOpen)
@@ -2133,7 +2342,7 @@ function openCollaboratorModal(collabId) {
         if (inputRole)
             inputRole.value = 'Collaborateur';
         if (inputPhone)
-            inputPhone.value = '';
+            setSplitPhoneValue('collabPhoneDial', 'collabPhone', '', getActiveProDialFallback());
         if (inputPin)
             inputPin.value = '1234';
         if (inputOpen)
@@ -2174,7 +2383,7 @@ async function handleSaveCollaborator(e) {
         userId: state.currentUser.id,
         fullName: fullName,
         role: inputRole?.value.trim() || 'Collaborateur',
-        phone: inputPhone?.value.trim() || '',
+        phone: getCombinedPhoneValue('collabPhoneDial', 'collabPhone'),
         pinCode: inputPin?.value.trim() || '1234',
         openingTime: inputOpen?.value || '09:00',
         closingTime: inputClose?.value || '18:00',
@@ -2655,8 +2864,8 @@ function renderSettings() {
         inputClose.value = cfg.closingTime;
     if (selectDuration && selectDuration !== activeEl)
         selectDuration.value = String(cfg.slotDurationMinutes || 30);
-    if (inputPhone && inputPhone !== activeEl)
-        inputPhone.value = cfg.phoneContact;
+    if (inputPhone)
+        setSplitPhoneValue('cfgPhoneContactDial', 'cfgPhoneContact', cfg.phoneContact || '', getActiveProDialFallback());
     if (inputAddress && inputAddress !== activeEl)
         inputAddress.value = cfg.address;
     // Géolocalisation
@@ -2750,10 +2959,10 @@ function renderSettings() {
             }
         });
     }
-    // Masquer ou afficher le bloc lien & QR code selon si les paramètres ont été enregistrés
+    // Masquer ou afficher le bloc lien & QR code selon si les paramètres ont été enregistrés et si le compte est actif
     const shareBox = document.getElementById('clientShareBox');
     if (shareBox) {
-        if (state.bookingConfig.hasConfiguredSettings) {
+        if (state.bookingConfig.hasConfiguredSettings && !isAccountLocked()) {
             shareBox.style.display = 'block';
         }
         else {
@@ -2865,8 +3074,8 @@ function renderAccount() {
         nameEl.value = state.currentUser.fullName || '';
     if (bizEl && bizEl !== activeEl)
         bizEl.value = state.currentUser.businessName || state.bookingConfig.businessName;
-    if (phoneEl && phoneEl !== activeEl)
-        phoneEl.value = state.bookingConfig.phoneContact || '';
+    if (phoneEl)
+        setSplitPhoneValue('accPhoneDial', 'accPhone', state.bookingConfig.phoneContact || '', getActiveProDialFallback());
     // Affichage du statut d'abonnement
     const planNameEl = document.getElementById('accSubscriptionPlanName');
     const badgeEl = document.getElementById('accSubscriptionBadge');
@@ -3002,6 +3211,8 @@ function notifyClientViaWhatsApp(apt) {
 // 14. GESTION DES OPÉRATIONS DE RENDEZ-VOUS
 // ==============================================================================
 async function updateAppointmentStatus(id, newStatus) {
+    if (!guardUnlockedAction())
+        return;
     const apt = state.appointments.find(a => a.id === id);
     if (!apt)
         return;
@@ -3075,6 +3286,8 @@ async function updateAppointmentStatus(id, newStatus) {
     }
 }
 async function deleteAppointment(id) {
+    if (!guardUnlockedAction())
+        return;
     const index = state.appointments.findIndex(a => a.id === id);
     if (index === -1)
         return;
@@ -3104,16 +3317,8 @@ async function deleteAppointment(id) {
     }
 }
 function openAppointmentModal(appointmentId = null) {
-    if (!appointmentId && (state.currentUser?.subscriptionStatus === 'expire' || state.currentUser?.subscriptionStatus === 'suspendu')) {
-        if (state.currentUser?.subscriptionStatus === 'suspendu') {
-            showToast("Votre compte est bloqué par l'administration. Impossible de créer un rendez-vous.");
-        }
-        else {
-            showToast("Votre période d'essai est terminée. Choisissez un abonnement pour planifier de nouveaux rendez-vous.");
-            openSubscriptionModal();
-        }
+    if (!guardUnlockedAction())
         return;
-    }
     const modal = document.getElementById('modalAppointment');
     const form = document.getElementById('formAppointment');
     const title = document.getElementById('modalAppointmentTitle');
@@ -3129,7 +3334,7 @@ function openAppointmentModal(appointmentId = null) {
         document.getElementById('appointmentDate').value = item.appointmentDate || todayIso;
         document.getElementById('appointmentTime').value = item.appointmentTime || '09:00';
         document.getElementById('appointmentClientName').value = item.clientName || '';
-        document.getElementById('appointmentClientPhone').value = item.clientPhone || '';
+        setSplitPhoneValue('appointmentClientPhoneDial', 'appointmentClientPhone', item.clientPhone || '', getActiveProDialFallback());
         document.getElementById('appointmentClientEmail').value = item.clientEmail || '';
         document.getElementById('appointmentDurationMinutes').value = String(item.durationMinutes || 30);
         document.getElementById('appointmentServiceName').value = item.serviceName || 'Rendez-vous standard';
@@ -3140,6 +3345,7 @@ function openAppointmentModal(appointmentId = null) {
         if (title)
             title.textContent = 'Nouveau Rendez-vous';
         form.reset();
+        setSplitPhoneValue('appointmentClientPhoneDial', 'appointmentClientPhone', '', getActiveProDialFallback());
         document.getElementById('appointmentId').value = '';
         document.getElementById('appointmentDate').value = todayIso;
         document.getElementById('appointmentTime').value = '09:00';
@@ -4090,7 +4296,7 @@ function renderClientSettings() {
     if (nameInput)
         nameInput.value = clientState.profile.fullName || '';
     if (phoneInput)
-        phoneInput.value = clientState.profile.phone || '';
+        setSplitPhoneValue('clientSettingsPhoneDial', 'clientSettingsPhone', clientState.profile.phone || '', getActiveClientDialFallback());
     const btnLight = document.getElementById('btnThemeLight');
     const btnDark = document.getElementById('btnThemeDark');
     if (btnLight && btnDark) {
@@ -4267,7 +4473,7 @@ function setupClientBookingView() {
     if (nameInput)
         nameInput.value = clientState.profile.fullName || '';
     if (phoneInput)
-        phoneInput.value = clientState.profile.phone || '+228 ';
+        setSplitPhoneValue('clientViewPhoneDial', 'clientViewPhoneInput', clientState.profile.phone || '', getActiveClientDialFallback());
     const cfg = clientState.bookingConfig;
     // Blocage si l'établissement a dépassé sa période d'essai sans formule payante
     const blockedNotice = document.getElementById('clientBlockedNotice');
@@ -4406,7 +4612,7 @@ async function submitClientViewBooking() {
         return;
     }
     const clientName = nameInput.value.trim();
-    const clientPhone = phoneInput.value.trim();
+    const clientPhone = getCombinedPhoneValue('clientViewPhoneDial', 'clientViewPhoneInput');
     const appointmentDate = dateInput.value;
     const appointmentTime = timeInput.value;
     const rawNotes = notesInput?.value.trim() || '';
@@ -4821,11 +5027,14 @@ async function initClientPortal(userId) {
             foundConfig = cfgData;
             profData = pData;
             if (pData) {
-                const isSuspended = pData.status === 'suspendu' || pData.subscription_status === 'suspendu';
-                const isPaid = pData.subscription_status === 'actif' || pData.subscription_status === 'active' || pData.subscription_status === 'mensuel_10k' || pData.subscription_status === 'trimestriel_25k' || pData.subscription_status === 'annuel_80k';
-                const createdAt = pData.created_at ? new Date(pData.created_at) : new Date();
-                const trialEnd = pData.trial_ends_at ? new Date(pData.trial_ends_at) : new Date(createdAt.getTime() + 14 * 24 * 3600 * 1000);
-                clientState.isBusinessExpired = isSuspended || pData.subscription_status === 'expire' || (!isPaid && trialEnd.getTime() < Date.now());
+                clientState.isBusinessExpired = computeSubscriptionState({
+                    subscriptionStatus: pData.subscription_status,
+                    accountStatus: pData.status,
+                    subscriptionPlan: pData.subscription_plan,
+                    subscriptionEndsAt: pData.subscription_ends_at,
+                    trialEndsAt: pData.trial_ends_at,
+                    createdAt: pData.created_at
+                }).isLocked;
             }
             // Créneaux occupés Supabase
             const { data: busy } = await supabaseClient
@@ -5084,7 +5293,7 @@ async function initClientPortal(userId) {
                 if (nameInput)
                     clientState.profile.fullName = nameInput.value.trim();
                 if (phoneInput)
-                    clientState.profile.phone = phoneInput.value.trim();
+                    clientState.profile.phone = getCombinedPhoneValue('clientSettingsPhoneDial', 'clientSettingsPhone');
                 saveClientStorage();
                 showToast('Coordonnées enregistrées.');
             });
@@ -5569,7 +5778,7 @@ function initSignupStepper() {
         const finalActivity = actType === 'Autre' ? actCustom : actType;
         const bizName = document.getElementById('signupBusinessName')?.value.trim();
         const fullName = document.getElementById('signupFullName')?.value.trim();
-        const phone = document.getElementById('signupPhone')?.value.trim();
+        const phone = getCombinedPhoneValue('signupPhoneDial', 'signupPhone');
         if (!countryCode) {
             setAuthAlert("Veuillez sélectionner votre pays.", 'error');
             return;
@@ -5626,7 +5835,7 @@ function initSignupStepper() {
         const finalActivity = actType === 'Autre' ? actCustom : actType;
         const bizName = document.getElementById('signupBusinessName')?.value.trim();
         const fullName = document.getElementById('signupFullName')?.value.trim();
-        const phone = document.getElementById('signupPhone')?.value.trim();
+        const phone = getCombinedPhoneValue('signupPhoneDial', 'signupPhone');
         const description = document.getElementById('signupDescription')?.value.trim() || '';
         const chosenCurrency = signupCurrSel?.value || '';
         if (!chosenCurrency) {
@@ -6036,7 +6245,11 @@ function bindEvents() {
     document.getElementById('btnCloseAppointmentModal')?.addEventListener('click', closeAppointmentModal);
     document.getElementById('btnCancelAppointmentModal')?.addEventListener('click', closeAppointmentModal);
     // Redirection rapide depuis Dashboard
-    document.getElementById('btnDashShareLink')?.addEventListener('click', () => switchView('settings'));
+    document.getElementById('btnDashShareLink')?.addEventListener('click', () => {
+        if (!guardUnlockedAction())
+            return;
+        switchView('settings');
+    });
     document.getElementById('btnDashViewAllRdv')?.addEventListener('click', () => switchView('appointments'));
     // Filtres Rendez-vous
     document.getElementById('filterRdvStatus')?.addEventListener('change', (e) => {
@@ -6084,9 +6297,11 @@ function bindEvents() {
     // Mise à jour Profil (Compte)
     document.getElementById('formUserProfile')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!guardUnlockedAction())
+            return;
         const fullName = document.getElementById('accFullName').value.trim();
         const businessName = document.getElementById('accBusinessName').value.trim();
-        const phone = document.getElementById('accPhone').value.trim();
+        const phone = getCombinedPhoneValue('accPhoneDial', 'accPhone');
         if (state.currentUser) {
             state.currentUser.fullName = fullName;
             state.currentUser.businessName = businessName;
@@ -6188,8 +6403,9 @@ function bindEvents() {
                 state.bookingConfig.openingTime = target.value;
             if (target.id === 'cfgClosingTime')
                 state.bookingConfig.closingTime = target.value;
-            if (target.id === 'cfgPhoneContact')
-                state.bookingConfig.phoneContact = target.value;
+            if (target.id === 'cfgPhoneContact' || target.id === 'cfgPhoneContactDial') {
+                state.bookingConfig.phoneContact = getCombinedPhoneValue('cfgPhoneContactDial', 'cfgPhoneContact');
+            }
             if (target.id === 'cfgAddress')
                 state.bookingConfig.address = target.value;
             if (target.classList.contains('custom-question-input')) {
@@ -6234,19 +6450,21 @@ function bindEvents() {
                     state.currentUser.businessName = target.value;
                 state.bookingConfig.businessName = target.value;
             }
-            if (target.id === 'accPhone') {
-                state.bookingConfig.phoneContact = target.value;
+            if (target.id === 'accPhone' || target.id === 'accPhoneDial') {
+                state.bookingConfig.phoneContact = getCombinedPhoneValue('accPhoneDial', 'accPhone');
             }
         });
     }
     // Sauvegarde Configuration Réservation (Paramètres)
     document.getElementById('formBookingConfig')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!guardUnlockedAction())
+            return;
         const bizName = document.getElementById('cfgBusinessName').value.trim();
         const openTime = document.getElementById('cfgOpeningTime').value;
         const closeTime = document.getElementById('cfgClosingTime').value;
         const slotDuration = Number(document.getElementById('cfgSlotDuration').value) || 30;
-        const phone = document.getElementById('cfgPhoneContact').value.trim();
+        const phone = getCombinedPhoneValue('cfgPhoneContactDial', 'cfgPhoneContact');
         const address = document.getElementById('cfgAddress').value.trim();
         const enableGeo = document.getElementById('cfgEnableGeolocation')?.checked ?? true;
         const lat = Number(document.getElementById('cfgLatitude')?.value) || null;
@@ -6355,6 +6573,8 @@ function bindEvents() {
     });
     // Copier le lien de réservation client
     document.getElementById('btnCopyShareUrl')?.addEventListener('click', () => {
+        if (!guardUnlockedAction())
+            return;
         const url = getClientBookingUrl();
         navigator.clipboard.writeText(url).then(() => {
             showToast('Lien copié dans le presse-papier.');
@@ -6375,7 +6595,7 @@ function bindEvents() {
         const dateVal = document.getElementById('appointmentDate').value;
         const timeVal = document.getElementById('appointmentTime').value;
         const clientVal = document.getElementById('appointmentClientName').value.trim();
-        const phoneVal = document.getElementById('appointmentClientPhone').value.trim();
+        const phoneVal = getCombinedPhoneValue('appointmentClientPhoneDial', 'appointmentClientPhone');
         const emailVal = document.getElementById('appointmentClientEmail').value.trim();
         const durationVal = Number(document.getElementById('appointmentDurationMinutes').value) || 30;
         const serviceVal = document.getElementById('appointmentServiceName').value.trim();

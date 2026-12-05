@@ -3990,6 +3990,45 @@ button,
   gap: 10px;
 }
 
+.subscription-alert-bar #btnBannerSubscribeNow,
+.subscription-alert-bar #btnBannerSubscribeWarning {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+  border: 1px solid #18181b !important;
+  padding: 10px 18px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.subscription-alert-bar.danger #btnBannerSubscribeNow {
+  background-color: #b91c1c !important;
+  border-color: #991b1b !important;
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.28);
+}
+
+.subscription-alert-bar #btnBannerSubscribeNow:hover,
+.subscription-alert-bar #btnBannerSubscribeWarning:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+@media (max-width: 640px) {
+  .subscription-alert-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .subscription-alert-bar #btnBannerSubscribeNow,
+  .subscription-alert-bar #btnBannerSubscribeWarning {
+    width: 100%;
+    text-align: center;
+    padding: 12px 16px !important;
+  }
+}
+
 .subscription-account-badge {
   display: inline-flex;
   align-items: center;
@@ -5501,6 +5540,73 @@ button,
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* ================================================================= */
+/* CHAMP TÉLÉPHONE EN 2 PARTIES : INDICATIF + NUMÉRO                 */
+/* ================================================================= */
+
+.phone-split-group {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.phone-dial-input {
+  width: 86px !important;
+  flex: 0 0 86px;
+  text-align: center;
+  font-weight: 600;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
+.phone-split-group input[type="tel"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ================================================================= */
+/* MODE LECTURE SEULE / COMPTE BLOQUÉ (FIN D'ESSAI OU D'ABONNEMENT)  */
+/* ================================================================= */
+
+body.creno-account-locked #btnDashShareLink,
+body.creno-account-locked #clientShareBox {
+  display: none !important;
+}
+
+body.creno-account-locked #btnQuickNewAppointment,
+body.creno-account-locked #btnDashNewRdv,
+body.creno-account-locked #btnNewAppointment,
+body.creno-account-locked #btnOpenAddCollaborator,
+body.creno-account-locked #btnAddCustomQuestion,
+body.creno-account-locked #btnSaveBookingConfig,
+body.creno-account-locked #btnSaveProfile,
+body.creno-account-locked #btnResetToDefaults,
+body.creno-account-locked .action-btn,
+body.creno-account-locked .apt-action-btn,
+body.creno-account-locked .btn-apt-action,
+body.creno-account-locked .collab-card-actions,
+body.creno-account-locked #formBookingConfig input,
+body.creno-account-locked #formBookingConfig select,
+body.creno-account-locked #formBookingConfig textarea,
+body.creno-account-locked #formUserProfile input {
+  opacity: 0.42 !important;
+  filter: grayscale(100%);
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+}
+
+body.creno-account-locked .dashboard-kpi-grid,
+body.creno-account-locked #view-appointments .saas-table-card,
+body.creno-account-locked #view-collaborators .collaborators-grid,
+body.creno-account-locked #view-notifications .notifications-list,
+body.creno-account-locked #view-history .saas-table-card,
+body.creno-account-locked #view-frequency .saas-table-card {
+  opacity: 0.72;
+}
+
+
 
 
 

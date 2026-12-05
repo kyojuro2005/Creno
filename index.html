@@ -192,7 +192,10 @@
 
           <div class="auth-field">
             <label for="signupPhone">Numéro de téléphone WhatsApp du responsable *</label>
-            <input type="tel" id="signupPhone" placeholder="+000 00 00 00 00" required>
+            <div class="phone-split-group">
+              <input type="text" id="signupPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+              <input type="tel" id="signupPhone" placeholder="00 00 00 00" required>
+            </div>
           </div>
 
           <div class="auth-field">
@@ -1179,7 +1182,10 @@
                   </div>
                   <div class="form-col">
                     <label for="cfgPhoneContact">Téléphone affiché aux clients (WhatsApp)</label>
-                    <input type="tel" id="cfgPhoneContact" placeholder="+228 90 00 00 00">
+                    <div class="phone-split-group">
+                      <input type="text" id="cfgPhoneContactDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+                      <input type="tel" id="cfgPhoneContact" placeholder="00 00 00 00">
+                    </div>
                   </div>
                 </div>
 
@@ -1376,7 +1382,10 @@
                 </div>
                 <div class="auth-field">
                   <label for="accPhone">Téléphone professionnel</label>
-                  <input type="tel" id="accPhone" placeholder="+33 6 00 00 00 00">
+                  <div class="phone-split-group">
+                    <input type="text" id="accPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+                    <input type="tel" id="accPhone" placeholder="00 00 00 00">
+                  </div>
                 </div>
                 <button type="submit" class="btn-primary" id="btnSaveProfile">
                   Mettre à jour le profil
@@ -1656,7 +1665,10 @@
             
             <div class="auth-field">
               <label for="clientViewPhoneInput">Entrer un numéro (WhatsApp si possible) *</label>
-              <input type="tel" id="clientViewPhoneInput" placeholder="+228 90 00 00 00" required>
+              <div class="phone-split-group">
+                <input type="text" id="clientViewPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+                <input type="tel" id="clientViewPhoneInput" placeholder="00 00 00 00" required>
+              </div>
               <span class="field-hint-nb">NB : Une confirmation de votre rendez-vous pourrait vous être envoyée sur votre numéro WhatsApp ou une éventuelle relance en cas de retard de rendez-vous.</span>
             </div>
 
@@ -1813,7 +1825,10 @@
             </div>
             <div class="auth-field">
               <label for="clientSettingsPhone">Numéro WhatsApp</label>
-              <input type="tel" id="clientSettingsPhone" placeholder="+228 90 00 00 00">
+              <div class="phone-split-group">
+                <input type="text" id="clientSettingsPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+                <input type="tel" id="clientSettingsPhone" placeholder="00 00 00 00">
+              </div>
             </div>
             <button type="submit" class="btn-primary btn-md" id="btnSaveClientSettings">
               Enregistrer mes coordonnées
@@ -1910,6 +1925,8 @@
 
   </div>
 
+  <datalist id="crenoDialCodesList"></datalist>
+
   <!-- ================================================================= -->
   <!-- MODAL : NOUVEAU / MODIFIER RENDEZ-VOUS (CÔTÉ PRO)                 -->
   <!-- ================================================================= -->
@@ -1939,7 +1956,10 @@
           </div>
           <div class="form-col">
             <label for="appointmentClientPhone">Téléphone</label>
-            <input type="tel" id="appointmentClientPhone" placeholder="06 12 34 56 78">
+            <div class="phone-split-group">
+              <input type="text" id="appointmentClientPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+              <input type="tel" id="appointmentClientPhone" placeholder="00 00 00 00">
+            </div>
           </div>
         </div>
 
@@ -2007,7 +2027,10 @@
         <div class="form-row">
           <div class="form-col">
             <label for="collabPhone">Numéro de téléphone</label>
-            <input type="tel" id="collabPhone" placeholder="+228 90 00 00 00">
+            <div class="phone-split-group">
+              <input type="text" id="collabPhoneDial" class="phone-dial-input" list="crenoDialCodesList" placeholder="+000" aria-label="Indicatif pays">
+              <input type="tel" id="collabPhone" placeholder="00 00 00 00">
+            </div>
           </div>
           <div class="form-col">
             <label for="collabPinCode">Code PIN d'accès rapide</label>
